@@ -47,7 +47,8 @@ Period : [Period({months: Int, days: Int})].(
 
   # Adds two periods, months to months and days to days.
   add : (Period, Period) -> Period
-  add(Period(a), Period(b)) -> Period({months: a.months + b.months, days: a.days + b.days})
+  add(Period(a), Period(b)) ->
+    Period({months: a.months + b.months, days: a.days + b.days})
   expect Period.of_days(20) + Period.of_days(20) == Period.of_days(40)
 
   # Subtracts the second period from the first, months from months and days

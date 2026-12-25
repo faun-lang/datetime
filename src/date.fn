@@ -51,7 +51,8 @@ Date : [Date(Int, Nat, Nat)].(
   # Returns the year, the month from 1 to 12, and the day.
   to_parts : Date -> {year: Int, month: Nat, day: Nat}
   to_parts(Date(year, month, day)) -> {year, month, day}
-  expect Date.new(2024, June, 19).map(.to_parts()) == Ok({year: 2024, month: 6, day: 19})
+  expect Date.new(2024, June, 19).map(.to_parts())
+    == Ok({year: 2024, month: 6, day: 19})
 
   # Returns the date a number of days after 1970-01-01.
   of_unix_days : Int -> Date
@@ -113,7 +114,8 @@ Date : [Date(Int, Nat, Nat)].(
     monday.iso_week() == {year, week} else return Error(OutOfRange)
     Ok(monday.on_or_after(weekday))
   )
-  expect Date.from_iso_week({year: 2020, week: 53}, Sunday) == Date.new(2021, January, 3)
+  expect Date.from_iso_week({year: 2020, week: 53}, Sunday)
+    == Date.new(2021, January, 3)
   expect Date.from_iso_week({year: 2024, week: 53}, Sunday) == Error(OutOfRange)
 
   expect Date.from_iso_week({year: 2024, week: 0}, Sunday) == Error(OutOfRange)
@@ -142,7 +144,8 @@ Date : [Date(Int, Nat, Nat)].(
   on_or_after(date, weekday) ->
     date.shift(Period.of_days(Int.of_nat(weekday.days_since(date.weekday()))))
   expect Date.new(2024, June, 19).map(.on_or_after(Monday)) == Date.new(2024, June, 24)
-  expect Date.new(2024, June, 19).map(.on_or_after(Wednesday)) == Date.new(2024, June, 19)
+  expect Date.new(2024, June, 19).map(.on_or_after(Wednesday))
+    == Date.new(2024, June, 19)
 
   # Returns the last date with the given weekday that is not after this one.
   on_or_before : (Date, Weekday) -> Date
@@ -158,7 +161,8 @@ Date : [Date(Int, Nat, Nat)].(
   # on, since shifting each result again keeps the shorter day.
   shift : (Date, Period) -> Date
   shift(date is Date(year, month, day), period) -> (
-    if period.months() == 0 return Date.of_unix_days(date.to_unix_days() + period.days())
+    if period.months() == 0 return
+      Date.of_unix_days(date.to_unix_days() + period.days())
     months = year * 12 + Int.of_nat(month) - 1 + period.months()
     new_year = months / 12
     new_month = (months % 12).abs() + 1
@@ -195,8 +199,9 @@ Date : [Date(Int, Nat, Nat)].(
   )
   expect Date.new(2024, March, 20).map2(Date.new(2024, January, 15), Date.period_since)
     == Ok(Period.of_months(2) + Period.of_days(5))
-  expect Date.new(2024, February, 29).map2(Date.new(2024, January, 31), Date.period_since)
-    == Ok(Period.of_days(29))
+  expect Date.new(2024, February, 29).map2(
+    Date.new(2024, January, 31), Date.period_since
+  ) == Ok(Period.of_days(29))
 
   # Parses a date such as `2024-06-19`.
   #
@@ -225,9 +230,8 @@ Date : [Date(Int, Nat, Nat)].(
   # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
   # asks for more than a date.
   format : (Date, Str) -> Result(Str, [UnsupportedDirective(Str)])
-  format(date, pattern) -> format_fields(
-    {date: Known(date.to_parts()), time: Unknown, zone: Unknown}, pattern
-  )
+  format(date, pattern) ->
+    format_fields({date: Known(date.to_parts()), time: Unknown, zone: Unknown}, pattern)
   expect Date.of_unix_days(0).format("%A, %-d %B %Y") == Ok("Thursday, 1 January 1970")
   expect Date.of_unix_days(0).format("%H") == Error(UnsupportedDirective("%H"))
 
@@ -290,8 +294,18 @@ expect ["-000043-03-15", "+010000-01-01", "0000-02-29"].all(|text|
   Date.from_iso8601(text).map(.to_iso8601()) == Ok(text)
 )
 expect [
-  "", "2024", "2024-06", "20240619", "2024-06-19T", "-000000-01-01", "2024-00-01",
-  "2024-01-00", "2023-02-29", "24-06-19", "2024/06/19", "+2024-06-19",
+  "",
+  "2024",
+  "2024-06",
+  "20240619",
+  "2024-06-19T",
+  "-000000-01-01",
+  "2024-00-01",
+  "2024-01-00",
+  "2023-02-29",
+  "24-06-19",
+  "2024/06/19",
+  "+2024-06-19",
 ].all(|text| Date.from_iso8601(text) == Error(Malformed))
 
 # Every day from 1995 to 2030 against the period from two others.
@@ -299,7 +313,7 @@ expect List.range(12800).all(|days| (
   date = Date.of_unix_days(Int.of_nat(days) + 9131)
   [Date(2000, 2, 29), Date(2015, 1, 31)].all(|other|
     other.shift(date.period_since(other)) == date
-      & date.shift(other.period_since(date)) == other
+    & date.shift(other.period_since(date)) == other
   )
     & Date.from_iso_week(date.iso_week(), date.weekday()) == Ok(date)
 ))

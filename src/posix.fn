@@ -1,7 +1,9 @@
 # The POSIX `TZ` strings that say when clocks change every year, such as
 # `EST5EDT,M3.2.0,M11.1.0`, with the extensions of RFC 8536.
 
-import calendar {days_of_date, date_of_days, is_leap_year, days_in_month, weekday_number}
+import calendar {
+  days_of_date, date_of_days, is_leap_year, days_in_month, weekday_number
+}
 import text {read_digits}
 
 export {Clock, PosixZone, read_posix, clock_at, changes_in}
@@ -43,17 +45,17 @@ clock_at(zone is {standard, daylight: Yearly({clock, *})}, seconds) -> (
 # Unix epoch. Both are the same moment where it never does.
 changes_in : (PosixZone, Int) -> (Int, Int)
 changes_in({daylight: Never, *}, _) -> (0, 0)
-changes_in({standard, daylight: Yearly({clock, start, end})}, year) ->
-  (local_seconds(start, year) - standard.offset, local_seconds(end, year) - clock.offset)
+changes_in({standard, daylight: Yearly({clock, start, end})}, year) -> (
+  local_seconds(start, year) - standard.offset, local_seconds(end, year) - clock.offset
+)
 
 local_seconds : (Rule, Int) -> Int
 local_seconds({day, time}, year) -> days_of_rule(day, year) * 86400 + time
 
 days_of_rule : (RuleDay, Int) -> Int
-days_of_rule(DayWithoutLeap(day), year) ->
-  days_of_date(year, 1, 1)
-    + Int.of_nat(day)
-    - (if is_leap_year(year) & day >= 60 then 0 else 1)
+days_of_rule(DayWithoutLeap(day), year) -> days_of_date(year, 1, 1)
+  + Int.of_nat(day)
+  - (if is_leap_year(year) & day >= 60 then 0 else 1)
 days_of_rule(DayFromZero(day), year) -> days_of_date(year, 1, 1) + Int.of_nat(day)
 days_of_rule(DayOfWeek(month, week, weekday), year) -> (
   first = days_of_date(year, month, 1)
@@ -152,19 +154,31 @@ abbreviation_at(text, seconds) ->
   read_posix(text.to_utf8()).map(|(zone, _)| clock_at(zone, seconds).abbreviation)
 
 # New York's clocks changed at 2024-03-10T07:00Z and 2024-11-03T06:00Z.
-expect [(1710053999, "EST"), (1710054000, "EDT"), (1730613599, "EDT"), (1730613600, "EST")]
-  .all(|(seconds, name)| abbreviation_at("EST5EDT,M3.2.0,M11.1.0", seconds) == Ok(name))
+expect [
+  (1710053999, "EST"), (1710054000, "EDT"), (1730613599, "EDT"), (1730613600, "EST")
+].all(|(seconds, name)| abbreviation_at("EST5EDT,M3.2.0,M11.1.0", seconds) == Ok(name))
 # Sydney's summer spans the new year. It ended at 2024-04-06T16:00Z and began
 # at 2024-10-05T16:00Z.
 expect [
-  (1704067200, "AEDT"), (1712419199, "AEDT"), (1712419200, "AEST"),
-  (1728143999, "AEST"), (1728144000, "AEDT"),
+  (1704067200, "AEDT"),
+  (1712419199, "AEDT"),
+  (1712419200, "AEST"),
+  (1728143999, "AEST"),
+  (1728144000, "AEDT"),
 ].all(|(seconds, name)|
   abbreviation_at("AEST-10AEDT,M10.1.0,M4.1.0/3", seconds) == Ok(name)
 )
 expect read_posix("<+0330>-3:30".to_utf8()).map(|(zone, _)| zone.standard)
   == Ok({offset: 12600, is_daylight: False, abbreviation: "+0330"})
 expect [
-  "", "E5", "EST", "EST25", "EST5EDT", "EST5EDT,M3.2.0", "EST5EDT,M13.2.0,M11.1.0",
-  "EST5EDT,J0,J5", "<EST5", "EST5:60",
+  "",
+  "E5",
+  "EST",
+  "EST25",
+  "EST5EDT",
+  "EST5EDT,M3.2.0",
+  "EST5EDT,M13.2.0,M11.1.0",
+  "EST5EDT,J0,J5",
+  "<EST5",
+  "EST5:60",
 ].all(|text| read_posix(text.to_utf8()) == Error(Malformed))

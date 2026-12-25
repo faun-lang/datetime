@@ -30,7 +30,8 @@ next_change : (History, Int) -> Result(Int, [Missing])
 next_change(history, seconds) -> (
   recorded = history.times.get(history.times.bisect(|time| time <= seconds))
   if recorded is Ok(time) return (
-    if clock_at(history, time) == clock_at(history, time - 1) then next_change(history, time)
+    if clock_at(history, time) == clock_at(history, time - 1) then
+      next_change(history, time)
     else Ok(time)
   )
   history.rule is Rule(zone) else return Error(Missing)
@@ -62,15 +63,20 @@ read_tzif(bytes) -> (
 )
 
 Counts = {
-  universal: Nat, standard: Nat, leap_seconds: Nat, times: Nat, clocks: Nat, letters: Nat
+  universal: Nat,
+  standard: Nat,
+  leap_seconds: Nat,
+  times: Nat,
+  clocks: Nat,
+  letters: Nat,
 }
 
 read_header :
   List(U8) -> Result({version: U8, counts: Counts, rest: List(U8)}, [Malformed])
 read_header(['T', 'Z', 'i', 'f', version, *rest]) -> (
-  rest.slice(15, 24).blocks(4).complete.map(big_endian) is [
-    universal, standard, leap_seconds, times, clocks, letters
-  ] else return Error(Malformed)
+  rest.slice(15, 24).blocks(4).complete.map(big_endian)
+    is [universal, standard, leap_seconds, times, clocks, letters]
+    else return Error(Malformed)
   clocks >= 1 else return Error(Malformed)
   Ok({
     version,

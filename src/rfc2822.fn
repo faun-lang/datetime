@@ -9,8 +9,8 @@ import weekday {Weekday.*}
 export {read_rfc2822}
 
 # The date, the time and the offset in minutes that a header has.
-read_rfc2822 : Str ->
-  Result({date: DateParts, time: TimeParts, offset_minutes: Int}, [Malformed])
+read_rfc2822 :
+  Str -> Result({date: DateParts, time: TimeParts, offset_minutes: Int}, [Malformed])
 read_rfc2822(text) -> (
   # A comment in parentheses may follow, often the zone's abbreviation.
   words = text.words()

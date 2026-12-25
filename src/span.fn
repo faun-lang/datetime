@@ -57,7 +57,7 @@ Span : [Span({period: Period, duration: Duration})].(
   to_iso8601(span is Span({period, duration})) -> (
     counts = [period.months(), period.days(), duration.to_nanoseconds()]
     if counts.all(|count| count == 0) return "PT0S"
-    if counts.all(|count| count <= 0) return "-".concat(span.neg().to_iso8601())
+    if counts.all(|count| count <= 0) return "-${span.neg().to_iso8601()}"
     date = write_unit(period.months(), 12, "Y")
       .concat(write_unit(remainder(period.months(), 12), 1, "M"))
       .concat(write_unit(period.days(), 1, "D"))
@@ -87,8 +87,7 @@ Span : [Span({period: Period, duration: Duration})].(
 
 # What is left of `count` after whole units of `size`, with its sign.
 remainder : (Int, Int) -> Int
-remainder(count, size) ->
-  if count.is_negative() then -(-count % size) else count % size
+remainder(count, size) -> if count.is_negative() then -(-count % size) else count % size
 
 write_unit : (Int, Int, Str) -> Str
 write_unit(count, size, designator) -> (
@@ -120,7 +119,8 @@ time_units = [
 ]
 
 read_span : List(U8) -> Result(Span, [Malformed])
-read_span(['P', 'T', *time]) if !time.is_empty() then read_units(time, time_units, Span.zero)
+read_span(['P', 'T', *time]) if !time.is_empty() then
+  read_units(time, time_units, Span.zero)
 read_span(['P', *rest]) -> (
   date = rest.keep_while(|byte| byte != 'T')
   !date.is_empty() else return Error(Malformed)
@@ -162,10 +162,10 @@ read_units(bytes, units, Span(span)) -> (
       read_units(rest, smaller, unit is (
         Months(size) then
           Span({period: span.period + Period.of_months(whole * size), *span})
-        Days(size) then Span({period: span.period + Period.of_days(whole * size), *span})
-        Nanoseconds(size) then Span({
-          duration: span.duration + Duration.of_nanoseconds(whole * size), *span
-        })
+        Days(size) then
+          Span({period: span.period + Period.of_days(whole * size), *span})
+        Nanoseconds(size) then
+          Span({duration: span.duration + Duration.of_nanoseconds(whole * size), *span})
       ))
     )
     [] then Error(Malformed)
@@ -176,8 +176,23 @@ expect ["P2W", "PT0.000000001S", "P1Y1M1DT1H1M1.1S", "-P1DT1H", "+PT5M"].all(|te
   Span.from_iso8601(text).is_ok()
 )
 expect [
-  "", "P", "PT", "P1", "1D", "P1DT", "P1D2M", "PT1S2M", "P1H", "PT1D", "PT1.5H2M",
-  "PT.5S", "PT1.S", "P--1D", "--P1D", "p1d", "P1D ",
+  "",
+  "P",
+  "PT",
+  "P1",
+  "1D",
+  "P1DT",
+  "P1D2M",
+  "PT1S2M",
+  "P1H",
+  "PT1D",
+  "PT1.5H2M",
+  "PT.5S",
+  "PT1.S",
+  "P--1D",
+  "--P1D",
+  "p1d",
+  "P1D ",
 ].all(|text| Span.from_iso8601(text) == Error(Malformed))
 expect ["P1Y2M3DT4H5M6.789S", "-PT0.5S", "P1M-1D", "PT-1H", "P1DT-0.25S"].all(|text| (
   written = Span.from_iso8601(text).map(.to_iso8601())

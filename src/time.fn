@@ -110,9 +110,8 @@ Time : [Time(Nat)].(
   # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
   # asks for more than a time.
   format : (Time, Str) -> Result(Str, [UnsupportedDirective(Str)])
-  format(time, pattern) -> format_fields(
-    {date: Unknown, time: Known(time.to_parts()), zone: Unknown}, pattern
-  )
+  format(time, pattern) ->
+    format_fields({date: Unknown, time: Known(time.to_parts()), zone: Unknown}, pattern)
   expect Time.midnight.format("%-I:%M %p") == Ok("12:00 AM")
   expect Time.midnight.format("%Y") == Error(UnsupportedDirective("%Y"))
 
@@ -163,14 +162,23 @@ read_time(bytes) -> (
   finish_time(hour, minute, second, nanosecond, bytes)
 )
 
-finish_time :
-  (Nat, Nat, Nat, Nat, List(U8)) -> Result((Time, List(U8)), [Malformed])
+finish_time : (Nat, Nat, Nat, Nat, List(U8)) -> Result((Time, List(U8)), [Malformed])
 finish_time(hour, minute, second, nanosecond, rest) ->
   Time.from_parts({hour, minute, second, nanosecond})
     .map(|time| (time, rest))
     .set_error(Malformed)
 
 expect [
-  "", "15", "15:3", "1530", "15:30:", "15:30:60", "15:30:45.", "15:60", "T15:30",
-  "15:30:45.1234567891", "15:30.5", "15:30Z",
+  "",
+  "15",
+  "15:3",
+  "1530",
+  "15:30:",
+  "15:30:60",
+  "15:30:45.",
+  "15:60",
+  "T15:30",
+  "15:30:45.1234567891",
+  "15:30.5",
+  "15:30Z",
 ].all(|text| Time.from_iso8601(text) == Error(Malformed))

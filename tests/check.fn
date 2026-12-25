@@ -25,7 +25,9 @@ answered(words) -> words is (
     moment = at(seconds)?
     zoned = ZonedDateTime.of_timestamp(moment, zone)
     next = zone.next_change(moment).map(.to_rfc3339()).ok_or("none")
-    Ok("${zoned.to_rfc9557()} ${zone.abbreviation_at(moment)} ${zone.is_daylight_at(moment)} ${next}")
+    Ok(
+      "${zoned.to_rfc9557()} ${zone.abbreviation_at(moment)} ${zone.is_daylight_at(moment)} ${next}"
+    )
   )
   ["local", name, text] then (
     zone = zone_named(name)?
@@ -40,7 +42,8 @@ answered(words) -> words is (
   )
   ["shift", name, seconds, months, days] then (
     zoned = ZonedDateTime.of_timestamp(at(seconds)?, zone_named(name)?)
-    period = Period.of_months(Int.from_str(months)?) + Period.of_days(Int.from_str(days)?)
+    period = Period.of_months(Int.from_str(months)?)
+      + Period.of_days(Int.from_str(days)?)
     Ok(zoned.shift_date(period).to_rfc9557())
   )
   ["span", name, later, earlier] then (
@@ -50,7 +53,9 @@ answered(words) -> words is (
     span = second.span_since(first)
     period = span.period()
     returns = first.shift_date(period).shift(span.duration()) == second
-    Ok("${period.months()} ${period.days()} ${span.duration().to_nanoseconds()} ${returns}")
+    Ok(
+      "${period.months()} ${period.days()} ${span.duration().to_nanoseconds()} ${returns}"
+    )
   )
   ["dates", later, earlier] then (
     second = Date.from_iso8601(later)?
@@ -58,7 +63,9 @@ answered(words) -> words is (
     period = second.period_since(first)
     week = second.iso_week()
     pattern = second.format("%A %a %d %e %-d %B %b %m %y %j %u").ok_or("")
-    Ok("${period.months()} ${period.days()} ${second.days_since(first)} ${week.year} ${week.week} ${pattern}")
+    Ok(
+      "${period.months()} ${period.days()} ${second.days_since(first)} ${week.year} ${week.week} ${pattern}"
+    )
   )
   ["write", name, seconds] then (
     zoned = ZonedDateTime.of_timestamp(at(seconds)?, zone_named(name)?)

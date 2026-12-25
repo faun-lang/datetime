@@ -66,17 +66,16 @@ DateTime : [DateTime(Date, Time)].(
   shift : (DateTime, Duration) -> DateTime
   shift(datetime, duration) ->
     of_local_nanoseconds(local_nanoseconds(datetime) + duration.to_nanoseconds())
-  expect DateTime.from_iso8601("2024-06-19T23:30")
-    .map(.shift(Duration.of_seconds(3600)))
-    == DateTime.from_iso8601("2024-06-20T00:30")
+  expect DateTime.from_iso8601("2024-06-19T23:30").map(
+    .shift(Duration.of_seconds(3600))
+  ) == DateTime.from_iso8601("2024-06-20T00:30")
 
   # Returns the date shifted by the given period, at the same time.
   #
   # The date moves as in `Date.shift`.
   shift_date : (DateTime, Period) -> DateTime
   shift_date(DateTime(date, time), period) -> DateTime(date.shift(period), time)
-  expect DateTime.from_iso8601("2024-01-31T09:00")
-    .map(.shift_date(Period.of_months(1)))
+  expect DateTime.from_iso8601("2024-01-31T09:00").map(.shift_date(Period.of_months(1)))
     == DateTime.from_iso8601("2024-02-29T09:00")
 
   # Returns the signed duration from the second date and time to the first,
@@ -84,9 +83,9 @@ DateTime : [DateTime(Date, Time)].(
   since : (DateTime, DateTime) -> Duration
   since(later, earlier) ->
     Duration.of_nanoseconds(local_nanoseconds(later) - local_nanoseconds(earlier))
-  expect DateTime.from_iso8601("2024-06-20T01:00")
-    .map2(DateTime.from_iso8601("2024-06-19T23:00"), DateTime.since)
-    == Ok(Duration.of_seconds(7200))
+  expect DateTime.from_iso8601("2024-06-20T01:00").map2(
+    DateTime.from_iso8601("2024-06-19T23:00"), DateTime.since
+  ) == Ok(Duration.of_seconds(7200))
 
   # Returns the span from the second date and time to the first, in whole
   # months, then whole days, then the time left.
@@ -96,7 +95,8 @@ DateTime : [DateTime(Date, Time)].(
   span_since : (DateTime, DateTime) -> Span
   span_since(later, earlier) -> (
     # The time of day may pass `later` on its own date.
-    over = if later > earlier & later.time() < earlier.time() then 1
+    over =
+      if later > earlier & later.time() < earlier.time() then 1
       if later < earlier & later.time() > earlier.time() then -1
       else 0
     reached = later.date().shift(Period.of_days(-over))
@@ -119,12 +119,12 @@ DateTime : [DateTime(Date, Time)].(
     count = local_nanoseconds(datetime)
     Ok(of_local_nanoseconds(count - count % size))
   )
-  expect DateTime.from_iso8601("2024-06-19T15:44:59")
-    .try_map(|at| at.truncate(Duration.of_seconds(900)).set_error(Malformed))
-    == DateTime.from_iso8601("2024-06-19T15:30")
-  expect DateTime.new(Date.of_unix_days(0), Time.midnight)
-    .truncate(Duration.of_seconds(7))
-    == Error(InvalidStep)
+  expect DateTime.from_iso8601("2024-06-19T15:44:59").try_map(|at|
+    at.truncate(Duration.of_seconds(900)).set_error(Malformed)
+  ) == DateTime.from_iso8601("2024-06-19T15:30")
+  expect DateTime.new(Date.of_unix_days(0), Time.midnight).truncate(
+    Duration.of_seconds(7)
+  ) == Error(InvalidStep)
 
   # Parses a date and a time with a `T` or a space between them.
   #
@@ -139,8 +139,8 @@ DateTime : [DateTime(Date, Time)].(
     == Ok("2024-06-19T15:30:00")
   expect DateTime.from_iso8601("2024-06-19T15:30Z") == Error(Malformed)
 
-  expect ["2024-06-19", "2024-06-19T", "2024-06-19_15:30", "2024-06-19T24:00"].all(|text|
-    DateTime.from_iso8601(text) == Error(Malformed)
+  expect ["2024-06-19", "2024-06-19T", "2024-06-19_15:30", "2024-06-19T24:00"].all(
+    |text| DateTime.from_iso8601(text) == Error(Malformed)
   )
 
   # Formats the date and time with a `T` between them.
@@ -215,14 +215,23 @@ of_local_nanoseconds(count) -> DateTime(
 
 spans : List(DateTime)
 spans = [
-  "2024-01-31T12:00", "2024-02-29T06:00", "2024-02-29T18:00", "2024-03-01T12:00",
-  "2025-01-30T23:59:59.999999999", "1969-12-31T00:00", "2024-01-31T12:00:01",
-].try_map(DateTime.from_iso8601).ok_or([])
+  "2024-01-31T12:00",
+  "2024-02-29T06:00",
+  "2024-02-29T18:00",
+  "2024-03-01T12:00",
+  "2025-01-30T23:59:59.999999999",
+  "1969-12-31T00:00",
+  "2024-01-31T12:00:01",
+]
+  .try_map(DateTime.from_iso8601)
+  .ok_or([])
 
 expect spans.size() == 7
 expect spans.all(|later| spans.all(|earlier| (
   span = later.span_since(earlier)
-  signs = [span.period().months(), span.period().days(), span.duration().to_nanoseconds()]
+  signs = [
+    span.period().months(), span.period().days(), span.duration().to_nanoseconds()
+  ]
   earlier.shift_date(span.period()).shift(span.duration()) == later
     & (signs.all(|count| count >= 0) | signs.all(|count| count <= 0))
 )))

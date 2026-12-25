@@ -29,7 +29,6 @@ export {
   DateTime,
   Month.*,
   Weekday.*,
-
   # Moments in time zones
   ZonedDateTime,
   TimeZone,
@@ -38,7 +37,6 @@ export {
   zone_named,
   zone_names,
   zone_release,
-
   # Lengths of time
   Period,
   Span,

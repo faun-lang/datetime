@@ -203,8 +203,8 @@ days({year, month, day}) -> days_of_date(year, month, day)
 number_of : (Fields, Field) -> Result(Int, [Unknown])
 number_of({date: Known(date), time: Known(time), zone: Known(zone)}, UnixSeconds) -> Ok(
   days(date) * 86400
-    + Int.of_nat((time.hour * 60 + time.minute) * 60 + time.second)
-    - zone.offset
+  + Int.of_nat((time.hour * 60 + time.minute) * 60 + time.second)
+  - zone.offset
 )
 number_of({date: Known(date), *}, Year) -> Ok(date.year)
 number_of({date: Known(date), *}, YearOfCentury) -> Ok(date.year % 100)
@@ -217,7 +217,8 @@ number_of({date: Known(date), *}, WeekdayNumber) ->
 number_of({date: Known(date), *}, IsoYear) -> Ok(iso_week(days(date)).year)
 number_of({date: Known(date), *}, IsoWeek) -> Ok(Int.of_nat(iso_week(days(date)).week))
 number_of({time: Known(time), *}, Hour) -> Ok(Int.of_nat(time.hour))
-number_of({time: Known(time), *}, HourOfHalf) -> Ok(Int.of_nat((time.hour + 11) % 12 + 1))
+number_of({time: Known(time), *}, HourOfHalf) ->
+  Ok(Int.of_nat((time.hour + 11) % 12 + 1))
 number_of({time: Known(time), *}, Minute) -> Ok(Int.of_nat(time.minute))
 number_of({time: Known(time), *}, Second) -> Ok(Int.of_nat(time.second))
 number_of(_, _) -> Error(Unknown)
@@ -230,11 +231,14 @@ Numbers = List((Field, Int))
 
 parse_fields : (Str, Str) -> Result(Numbers, [Malformed, UnsupportedDirective(Str)])
 parse_fields(text, pattern) -> (
-  (numbers, rest) = directives(pattern)?.try_fold(([], text.to_utf8()), |state, (name, each)| (
-    (numbers, bytes) = state
-    if each == Abbreviation return Error(UnsupportedDirective(name))
-    read(each, bytes, numbers)
-  ))?
+  (numbers, rest) = directives(pattern)?.try_fold(
+    ([], text.to_utf8()),
+    |state, (name, each)| (
+      (numbers, bytes) = state
+      if each == Abbreviation return Error(UnsupportedDirective(name))
+      read(each, bytes, numbers)
+    ),
+  )?
   if rest.is_empty() then Ok(numbers) else Error(Malformed)
 )
 
@@ -242,7 +246,8 @@ read : (Directive, List(U8), Numbers) -> Result((Numbers, List(U8)), [Malformed]
 read(Text(text), bytes, numbers) ->
   if bytes.keep(text.size()) == text then Ok((numbers, bytes.drop(text.size())))
   else Error(Malformed)
-read(Number(UnixSeconds, _, _), bytes, numbers) -> read_signed(bytes, 18, UnixSeconds, numbers)
+read(Number(UnixSeconds, _, _), bytes, numbers) ->
+  read_signed(bytes, 18, UnixSeconds, numbers)
 read(Number(field is (Year | IsoYear), _, _), bytes, numbers) ->
   read_signed(bytes, 4, field, numbers)
 read(Number(field, width, padding), bytes, numbers) -> (
@@ -274,7 +279,8 @@ read(HalfName(_), bytes, numbers) -> read_name(
   Half,
   numbers,
 )
-read(Decimals(WithPoint), ['.', *rest], numbers) -> read(Decimals(Needed), rest, numbers)
+read(Decimals(WithPoint), ['.', *rest], numbers) ->
+  read(Decimals(Needed), rest, numbers)
 read(Decimals(WithPoint), bytes, numbers) -> Ok((numbers, bytes))
 read(Decimals(Needed), bytes, numbers) -> (
   (nanoseconds, rest) = read_decimals(bytes)?
@@ -286,7 +292,8 @@ read(Decimals(Count(count)), bytes, numbers) -> (
   (nanoseconds, _) = read_decimals(digits)?
   Ok((numbers.append((Nanosecond, Int.of_nat(nanoseconds))), bytes.drop(count)))
 )
-read(OffsetName(_), ['Z', *rest], numbers) -> Ok((numbers.append((OffsetSeconds, 0)), rest))
+read(OffsetName(_), ['Z', *rest], numbers) ->
+  Ok((numbers.append((OffsetSeconds, 0)), rest))
 read(OffsetName(form), [sign is ('+' | '-'), *bytes], numbers) -> (
   (hours, bytes) = read_two_digits(bytes)?
   bytes = if form == Colon then bytes.drop(1) else bytes
@@ -297,7 +304,8 @@ read(OffsetName(form), [sign is ('+' | '-'), *bytes], numbers) -> (
 )
 read(OffsetName(_) | Abbreviation, _, _) -> Error(Malformed)
 
-read_signed : (List(U8), Nat, Field, Numbers) -> Result((Numbers, List(U8)), [Malformed])
+read_signed :
+  (List(U8), Nat, Field, Numbers) -> Result((Numbers, List(U8)), [Malformed])
 read_signed(['-', *rest], width, field, numbers) -> (
   (value, after) = read_digits(rest, width)?
   Ok((numbers.append((field, -Int.of_nat(value))), after))
@@ -312,14 +320,16 @@ read_signed(bytes, width, field, numbers) -> (
 read_name : (List(U8), List(a), a -> Str, a -> Nat, Field, Numbers) ->
   Result((Numbers, List(U8)), [Malformed])
 read_name(bytes, choices, name_of, number_of, field, numbers) -> (
-  choice = choices.find(|each| starts_with_name(bytes, name_of(each))).set_error(Malformed)?
+  choice = choices
+    .find(|each| starts_with_name(bytes, name_of(each)))
+    .set_error(Malformed)?
   rest = bytes.drop(name_of(choice).size())
   Ok((numbers.append((field, Int.of_nat(number_of(choice)))), rest))
 )
 
 starts_with_name : (List(U8), Str) -> Bool
-starts_with_name(bytes, name) ->
-  bytes.keep(name.size()).map(.to_ascii_lower()) == name.to_utf8().map(.to_ascii_lower())
+starts_with_name(bytes, name) -> bytes.keep(name.size()).map(.to_ascii_lower())
+  == name.to_utf8().map(.to_ascii_lower())
 
 value_of : (Numbers, Field) -> Result(Int, [IncompletePattern])
 value_of(numbers, field) -> numbers
@@ -332,16 +342,19 @@ parse_date(numbers) -> (
   date = date_parts(numbers)?
   month_days = if date.month is 1..12 then days_in_month(date.year, date.month) else 0
   date.day >= 1 & date.day <= month_days else return Error(Malformed)
-  if value_of(numbers, WeekdayNumber) is Ok(weekday) & weekday != Int.of_nat(weekday_number(days(date)))
-    return Error(Malformed)
+  if value_of(numbers, WeekdayNumber) is Ok(weekday)
+    & weekday != Int.of_nat(weekday_number(days(date))) return Error(Malformed)
   Ok(date)
 )
 
 date_parts : Numbers -> Result(DateParts, [Malformed, IncompletePattern])
 date_parts(numbers) -> (
-  year = value_of(numbers, Year).or_else(|_|
-    # As POSIX has it, 69 is 1969 and 68 is 2068.
-    value_of(numbers, YearOfCentury).map(|year| year + (if year < 69 then 2000 else 1900))
+  year = value_of(numbers, Year).or_else(
+    |_|
+      # As POSIX has it, 69 is 1969 and 68 is 2068.
+      value_of(numbers, YearOfCentury).map(|year|
+        year + (if year < 69 then 2000 else 1900)
+      )
   )?
   if value_of(numbers, DayOfYear) is Ok(day) return (
     (found, month, day_of_month) = date_of_days(days_of_date(year, 1, 1) + day - 1)
@@ -382,8 +395,10 @@ sample = {
 }
 
 expect format_fields(sample, "%Y %y %m %d %e %j %u") == Ok("2024 24 07 04  4 186 4")
-expect format_fields(sample, "%a %A %b %B %G-W%V") == Ok("Thu Thursday Jul July 2024-W27")
-expect format_fields(sample, "%H %I %-I %_I %M %S %p %P") == Ok("15 03 3  3 05 07 PM pm")
+expect format_fields(sample, "%a %A %b %B %G-W%V")
+  == Ok("Thu Thursday Jul July 2024-W27")
+expect format_fields(sample, "%H %I %-I %_I %M %S %p %P")
+  == Ok("15 03 3  3 05 07 PM pm")
 expect format_fields(sample, "%f %3f %6f%.f") == Ok("12 120 120000.12")
 expect format_fields(sample, "%F %T %R %z %:z %Z %s %%")
   == Ok("2024-07-04 15:05:07 15:05 -0400 -04:00 EDT 1720119907 %")
@@ -403,9 +418,12 @@ expect [
   ("Thu 4 Jul 24, 03:05:07.120 pm", "%a %-d %b %y, %I:%M:%S.%3f %p"),
   ("THURSDAY  4 july 2024 15h05m07 120000", "%A %e %B %Y %Hh%Mm%S %6f"),
   ("186/2024 15.05.07.12", "%j/%Y %H.%M.%S.%f"),
-].all(|(text, pattern)| parses(text, pattern) == Ok((
-  {year: 2024, month: 7, day: 4}, {hour: 15, minute: 5, second: 7, nanosecond: 120000000}
-)))
+].all(|(text, pattern)|
+  parses(text, pattern) == Ok((
+    {year: 2024, month: 7, day: 4},
+    {hour: 15, minute: 5, second: 7, nanosecond: 120000000},
+  ))
+)
 expect [
   ("Fri 2024-07-04 15", "%a %F %H"),
   ("2024-07-04 15 ", "%F %H"),

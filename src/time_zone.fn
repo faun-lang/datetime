@@ -18,7 +18,8 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # Returns the zone whose clocks always have the given offset from UTC.
   fixed : Offset -> TimeZone
   fixed(offset) -> Fixed(offset)
-  expect Offset.from_hours(-5).map(|offset| TimeZone.fixed(offset).name()) == Ok("-05:00")
+  expect Offset.from_hours(-5).map(|offset| TimeZone.fixed(offset).name())
+    == Ok("-05:00")
 
   # Returns the zone of a POSIX `TZ` string, such as
   # `EST5EDT,M3.2.0,M11.1.0`, or `Error(Malformed)` for other text.
@@ -26,7 +27,9 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   from_posix(text) -> (
     (zone, rest) = read_posix(text.to_utf8())?
     rest.is_empty() else return Error(Malformed)
-    Ok(Zone(text, {times: [], positions: [0], clocks: [zone.standard], rule: Rule(zone)}))
+    Ok(Zone(text, {
+      times: [], positions: [0], clocks: [zone.standard], rule: Rule(zone)
+    }))
   )
   expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").is_ok()
   expect TimeZone.from_posix("New York").is_error()
@@ -87,9 +90,8 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # the two moments are in order. A time is `Skipped` when clocks go forward
   # past it. It then has the moment by the clocks after the change, which is
   # before the change, and the moment by the clocks before it, which is after.
-  occurrences : (TimeZone, DateTime) -> [
-    Once(Timestamp), Twice(Timestamp, Timestamp), Skipped(Timestamp, Timestamp)
-  ]
+  occurrences : (TimeZone, DateTime) ->
+    [Once(Timestamp), Twice(Timestamp, Timestamp), Skipped(Timestamp, Timestamp)]
   occurrences(zone, datetime) -> offsets_at(zone, datetime) is (
     Once(offset) then Once(moment_at(datetime, offset))
     Twice(before, after) then
@@ -100,9 +102,13 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   expect DateTime.from_iso8601("2024-06-19T15:30").map(|at| new_york.occurrences(at))
     == Ok(Once(Timestamp.of_unix_seconds(1718825400)))
   expect DateTime.from_iso8601("2024-11-03T01:30").map(|at| new_york.occurrences(at))
-    == Ok(Twice(Timestamp.of_unix_seconds(1730611800), Timestamp.of_unix_seconds(1730615400)))
+    == Ok(Twice(
+      Timestamp.of_unix_seconds(1730611800), Timestamp.of_unix_seconds(1730615400)
+    ))
   expect DateTime.from_iso8601("2024-03-10T02:30").map(|at| new_york.occurrences(at))
-    == Ok(Skipped(Timestamp.of_unix_seconds(1710052200), Timestamp.of_unix_seconds(1710055800)))
+    == Ok(Skipped(
+      Timestamp.of_unix_seconds(1710052200), Timestamp.of_unix_seconds(1710055800)
+    ))
 
   # Returns whether two zones have the same name and the same rules.
   equals : (TimeZone, TimeZone) -> Bool
@@ -119,8 +125,8 @@ offset_at_seconds(Zone(_, history), seconds) ->
 
 # The offsets at which the zone's clocks show the time. For a time that they
 # skip, these are the offsets before and after the change.
-offsets_at : (TimeZone, DateTime) ->
-  [Once(Offset), Twice(Offset, Offset), Skipped(Offset, Offset)]
+offsets_at :
+  (TimeZone, DateTime) -> [Once(Offset), Twice(Offset, Offset), Skipped(Offset, Offset)]
 offsets_at(Fixed(offset), _) -> Once(offset)
 offsets_at(zone, datetime) -> (
   # No zone has changed its clocks twice in two days, so the offsets a day

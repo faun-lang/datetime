@@ -39,9 +39,9 @@ ZonedDateTime : [Zoned({
     local = timestamp.to_unix_nanoseconds() + offset.seconds() * 1000000000
     Zoned({timestamp, time_zone, offset, datetime: of_local_nanoseconds(local)})
   )
-  expect ZonedDateTime.of_timestamp(Timestamp.of_unix_seconds(1718825400), new_york)
-    .to_rfc3339()
-    == "2024-06-19T15:30:00-04:00"
+  expect ZonedDateTime.of_timestamp(
+    Timestamp.of_unix_seconds(1718825400), new_york
+  ).to_rfc3339() == "2024-06-19T15:30:00-04:00"
 
   # Returns the moment when clocks in the given time zone show a date and
   # time.
@@ -56,12 +56,12 @@ ZonedDateTime : [Zoned({
     Skipped(before, _) then
       ZonedDateTime.of_timestamp(moment_at(datetime, before), time_zone)
   )
-  expect DateTime.from_iso8601("2024-06-19T15:30")
-    .map(|at| ZonedDateTime.of_datetime(at, new_york).to_rfc3339())
-    == Ok("2024-06-19T15:30:00-04:00")
-  expect DateTime.from_iso8601("2024-03-10T02:30")
-    .map(|at| ZonedDateTime.of_datetime(at, new_york).to_rfc3339())
-    == Ok("2024-03-10T03:30:00-04:00")
+  expect DateTime.from_iso8601("2024-06-19T15:30").map(|at|
+    ZonedDateTime.of_datetime(at, new_york).to_rfc3339()
+  ) == Ok("2024-06-19T15:30:00-04:00")
+  expect DateTime.from_iso8601("2024-03-10T02:30").map(|at|
+    ZonedDateTime.of_datetime(at, new_york).to_rfc3339()
+  ) == Ok("2024-03-10T03:30:00-04:00")
 
   # Returns the first moment of a date in the given time zone.
   #
@@ -105,9 +105,9 @@ ZonedDateTime : [Zoned({
     {date, time} = datetime.to_parts()
     {date, time, offset_minutes: offset.seconds() / 60}
   )
-  expect ZonedDateTime.from_rfc3339("2024-06-19T15:30:00-04:00")
-    .map(.to_parts().offset_minutes)
-    == Ok(-240)
+  expect ZonedDateTime.from_rfc3339("2024-06-19T15:30:00-04:00").map(
+    .to_parts().offset_minutes
+  ) == Ok(-240)
 
   # Returns the moment.
   timestamp : ZonedDateTime -> Timestamp
@@ -123,9 +123,9 @@ ZonedDateTime : [Zoned({
   with_time_zone : (ZonedDateTime, TimeZone) -> ZonedDateTime
   with_time_zone(Zoned({timestamp, *}), time_zone) ->
     ZonedDateTime.of_timestamp(timestamp, time_zone)
-  expect ZonedDateTime.from_rfc3339("2024-06-19T21:30:00+02:00")
-    .map(|zoned| zoned.with_time_zone(new_york).to_rfc3339())
-    == Ok("2024-06-19T15:30:00-04:00")
+  expect ZonedDateTime.from_rfc3339("2024-06-19T21:30:00+02:00").map(|zoned|
+    zoned.with_time_zone(new_york).to_rfc3339()
+  ) == Ok("2024-06-19T15:30:00-04:00")
 
   # Returns the zone's offset from UTC at the moment.
   offset : ZonedDateTime -> Offset
@@ -200,11 +200,13 @@ ZonedDateTime : [Zoned({
     truncated = datetime.truncate(step)?
     # Of two moments with the same time, take the one with the same offset.
     if time_zone.occurrences(truncated) is Twice(_, second)
-      & time_zone.offset_at(second) == offset
-      return Ok(ZonedDateTime.of_timestamp(second, time_zone))
+      & time_zone.offset_at(second) == offset return
+      Ok(ZonedDateTime.of_timestamp(second, time_zone))
     Ok(first_at_or_after(truncated, time_zone))
   )
-  expect zoned("2024-06-19T15:44").truncate(Duration.of_seconds(1800)).map(.to_rfc3339())
+  expect zoned("2024-06-19T15:44")
+    .truncate(Duration.of_seconds(1800))
+    .map(.to_rfc3339())
     == Ok("2024-06-19T15:30:00-04:00")
 
   # Parses a date and time with an offset from UTC, as RFC 3339 writes it.
@@ -255,23 +257,25 @@ ZonedDateTime : [Zoned({
     name = read_annotations(bytes)?
     time_zone =
       if name == "UTC" then TimeZone.utc
-      else Offset.from_str(name)
-        .map(TimeZone.fixed)
-        .or_else(|_| find(name).set_error(UnknownTimeZone))?
+      else
+        Offset.from_str(name)
+          .map(TimeZone.fixed)
+          .or_else(|_| find(name).set_error(UnknownTimeZone))?
     written is (
       Unwritten then Ok(ZonedDateTime.of_datetime(datetime, time_zone))
-      Utc then Ok(ZonedDateTime.of_timestamp(moment_at(datetime, Offset.utc), time_zone))
+      Utc then
+        Ok(ZonedDateTime.of_timestamp(moment_at(datetime, Offset.utc), time_zone))
       Written(offset) then (
         zoned = ZonedDateTime.of_timestamp(moment_at(datetime, offset), time_zone)
         if zoned.offset() == offset then Ok(zoned) else Error(OffsetConflict)
       )
     )
   )
-  expect ZonedDateTime.from_rfc9557(
-    "2024-11-03T01:30:00-05:00[New York]", |_| Ok(new_york)
+  expect ZonedDateTime.from_rfc9557("2024-11-03T01:30:00-05:00[New York]", |_|
+    Ok(new_york)
   ).map(.to_rfc3339()) == Ok("2024-11-03T01:30:00-05:00")
-  expect ZonedDateTime.from_rfc9557(
-    "2024-06-19T15:30:00-05:00[New York]", |_| Ok(new_york)
+  expect ZonedDateTime.from_rfc9557("2024-06-19T15:30:00-05:00[New York]", |_|
+    Ok(new_york)
   ) == Error(OffsetConflict)
   expect ZonedDateTime.from_rfc9557("2024-06-19T15:30:00[Atlantis]", |_| Error(Missing))
     == Error(UnknownTimeZone)
@@ -293,8 +297,9 @@ ZonedDateTime : [Zoned({
   from_rfc2822 : Str -> Result(ZonedDateTime, [Malformed])
   from_rfc2822(text) ->
     ZonedDateTime.from_parts(read_rfc2822(text)?).set_error(Malformed)
-  expect ZonedDateTime.from_rfc2822("Wed, 19 Jun 2024 15:30:00 -0400").map(.to_rfc3339())
-    == Ok("2024-06-19T15:30:00-04:00")
+  expect ZonedDateTime.from_rfc2822("Wed, 19 Jun 2024 15:30:00 -0400").map(
+    .to_rfc3339()
+  ) == Ok("2024-06-19T15:30:00-04:00")
   expect ZonedDateTime.from_rfc2822("Mon, 19 Jun 2024 15:30:00 -0400")
     == Error(Malformed)
 
@@ -306,10 +311,8 @@ ZonedDateTime : [Zoned({
 
   # Formats the moment for an HTTP header, which is always in GMT.
   to_http_date : ZonedDateTime -> Str
-  to_http_date(zoned) -> zoned
-    .with_time_zone(TimeZone.utc)
-    .format("%a, %d %b %Y %H:%M:%S GMT")
-    .ok_or("")
+  to_http_date(zoned) ->
+    zoned.with_time_zone(TimeZone.utc).format("%a, %d %b %Y %H:%M:%S GMT").ok_or("")
   expect zoned("2024-06-19T15:30").to_http_date() == "Wed, 19 Jun 2024 19:30:00 GMT"
 
   # Formats the date and time by a pattern such as `%-d %b %Y, %H:%M %Z`.
@@ -337,17 +340,17 @@ ZonedDateTime : [Zoned({
     Result(ZonedDateTime, [Malformed, UnsupportedDirective(Str), IncompletePattern])
   parse(text, pattern) -> (
     numbers = parse_fields(text, pattern)?
-    if parse_unix_seconds(numbers) is Ok(seconds)
-      return Ok(ZonedDateTime.of_timestamp(Timestamp.of_unix_seconds(seconds), TimeZone.utc))
+    if parse_unix_seconds(numbers) is Ok(seconds) return
+      Ok(ZonedDateTime.of_timestamp(Timestamp.of_unix_seconds(seconds), TimeZone.utc))
     ZonedDateTime.from_parts({
       date: parse_date(numbers)?,
       time: parse_time(numbers)?,
       offset_minutes: parse_offset(numbers)? / 60,
     }).set_error(Malformed)
   )
-  expect ZonedDateTime.parse("19/Jun/2024:15:30:00 -0400", "%d/%b/%Y:%H:%M:%S %z")
-    .map(.to_rfc3339())
-    == Ok("2024-06-19T15:30:00-04:00")
+  expect ZonedDateTime.parse("19/Jun/2024:15:30:00 -0400", "%d/%b/%Y:%H:%M:%S %z").map(
+    .to_rfc3339()
+  ) == Ok("2024-06-19T15:30:00-04:00")
   expect ZonedDateTime.parse("2024-06-19 15:30", "%F %R") == Error(IncompletePattern)
 
   # Compares two moments, the earlier first, whatever their zones.
@@ -395,8 +398,8 @@ span_to(later, earlier, date) -> (
   else Span.new(period, left)
 )
 
-read_written_offset : List(U8) ->
-  Result(([Unwritten, Utc, Written(Offset)], List(U8)), [Malformed])
+read_written_offset :
+  List(U8) -> Result(([Unwritten, Utc, Written(Offset)], List(U8)), [Malformed])
 read_written_offset(bytes is ['[', *]) -> Ok((Unwritten, bytes))
 read_written_offset(['Z' | 'z', *rest]) -> Ok((Utc, rest))
 # RFC 9557 gives this the meaning of `Z`.
@@ -441,28 +444,38 @@ expect [
   "2024-06-19T15:30:00-04:00[NY][u-ca=hebrew]",
 ].all(|text| read_in_new_york(text) == Ok("2024-06-19T15:30:00-04:00"))
 expect [
-  "2024-06-19T15:30:00", "2024-06-19T15:30:00-04:00", "2024-06-19T15:30:00[]",
-  "2024-06-19T15:30:00[NY", "2024-06-19T15:30:00[u-ca=hebrew]",
-  "2024-06-19T15:30:00[NY][!u-ca=hebrew]", "2024-06-19T15:30:00[NY]x",
+  "2024-06-19T15:30:00",
+  "2024-06-19T15:30:00-04:00",
+  "2024-06-19T15:30:00[]",
+  "2024-06-19T15:30:00[NY",
+  "2024-06-19T15:30:00[u-ca=hebrew]",
+  "2024-06-19T15:30:00[NY][!u-ca=hebrew]",
+  "2024-06-19T15:30:00[NY]x",
 ].all(|text| read_in_new_york(text) == Error(Malformed))
 expect read_in_new_york("2024-03-10T02:30:00-05:00[NY]") == Error(OffsetConflict)
 
 expect [
-  "19 Jun 2024 15:30 EDT", "Wed, 19 Jun 2024 19:30:00 GMT",
+  "19 Jun 2024 15:30 EDT",
+  "Wed, 19 Jun 2024 19:30:00 GMT",
   "Wed, 19 Jun 2024 15:30:00 -0400 (Eastern Daylight Time)",
 ].all(|text|
   ZonedDateTime.from_rfc2822(text).map(.timestamp())
-    == Ok(Timestamp.of_unix_seconds(1718825400))
+  == Ok(Timestamp.of_unix_seconds(1718825400))
 )
 expect [
-  "", "19 Jun 2024 15:30", "31 Jun 2024 15:30 GMT", "19 Jun 24 15:30 GMT",
-  "19 Jun 2024 15 GMT", "19 Jun 2024 15:30 +04:00",
+  "",
+  "19 Jun 2024 15:30",
+  "31 Jun 2024 15:30 GMT",
+  "19 Jun 24 15:30 GMT",
+  "19 Jun 2024 15 GMT",
+  "19 Jun 2024 15:30 +04:00",
 ].all(|text| ZonedDateTime.from_rfc2822(text) == Error(Malformed))
 
 # The second 01:30 on the day that clocks go back.
 second_half_past_one : ZonedDateTime
-second_half_past_one =
-  ZonedDateTime.of_timestamp(Timestamp.of_unix_seconds(1730615400), new_york)
+second_half_past_one = ZonedDateTime.of_timestamp(
+  Timestamp.of_unix_seconds(1730615400), new_york
+)
 
 expect second_half_past_one.truncate(Duration.of_seconds(3600)).map(.to_rfc3339())
   == Ok("2024-11-03T01:00:00-05:00")
