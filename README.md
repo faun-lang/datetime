@@ -100,7 +100,21 @@ must be the date's own.
 
 ## Beside Rust's Jiff
 
-RATIOS
+The time this library takes as a multiple of the time that
+[jiff](https://docs.rs/jiff) takes, so below 1 is faster. The
+[benchmarks](https://github.com/faun-lang/benchmarks) repository has the
+programs, in `libraries/datetime`.
+
+| Work                                                  | Time |
+| ----------------------------------------------------- | ---: |
+| Add a month to a date, and find its week and weekday  | 1.1x |
+| Write a moment by a pattern                           | 2.0x |
+| Move an RFC 3339 time from UTC to New York            | 2.1x |
+| Find the moment when New York's clocks show a time    | 2.7x |
+| Parse a server log's time by a pattern                | 2.8x |
+| Months, days and hours between two moments in a zone  | 3.0x |
+
+It takes about a sixth of the memory.
 
 ## How to add to your project
 

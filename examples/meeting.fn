@@ -15,9 +15,10 @@ shown(time, names) -> (
   zones = names.try_map(zone_named)?
   meeting = ZonedDateTime.of_datetime(DateTime.from_iso8601(time)?, zones.first()?)
   lines = zones.try_map(|zone|
-    meeting.with_time_zone(zone).format("%a %d %b %H:%M").map(|there|
-      "${there}  ${zone.name()}"
-    )
+    meeting
+      .with_time_zone(zone)
+      .format("%a %d %b %H:%M")
+      .map(|there| "${there}  ${zone.name()}")
   )?
   Ok(lines.join("\n"))
 )

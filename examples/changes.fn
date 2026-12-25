@@ -24,8 +24,9 @@ shown(zone, change) -> (
 
 paris : Result(TimeZone, [Malformed])
 paris = TimeZone.from_posix("CET-1CEST,M3.5.0,M10.5.0/3")
-expect paris.map(|zone| changes(zone, Timestamp.unix_epoch, 2).map(|at| shown(zone, at)))
-  == Ok(["1970-03-29T03:00:00+02:00 CEST", "1970-10-25T02:00:00+01:00 CET"])
+expect paris.map(|zone|
+  changes(zone, Timestamp.unix_epoch, 2).map(|at| shown(zone, at))
+) == Ok(["1970-03-29T03:00:00+02:00 CEST", "1970-10-25T02:00:00+01:00 CET"])
 
 main!(host) -> host.try_run_stdin!(|{args, stdin}| (
   args is [_, moment] else return Error(BadArguments)
