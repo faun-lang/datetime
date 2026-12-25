@@ -1,0 +1,298 @@
+# A day of the calendar, such as 19 June 2024, with no time of day and no
+# time zone.
+#
+# Dates follow the Gregorian calendar, extended to the years before it was
+# adopted, as ISO 8601 does. Year 0 is 1 BCE. Every year is a date's, so
+# moving a date never fails.
+
+import calendar {
+  is_leap_year,
+  days_in_month,
+  days_of_date,
+  date_of_days,
+  weekday_number,
+  iso_week: calendar_week,
+}
+import month {Month.*}
+import pattern {format_fields, parse_fields, parse_date}
+import period {Period}
+import text {
+  read_byte,
+  read_two_digits,
+  read_four_digits,
+  write_two_digits,
+  write_padded,
+}
+import weekday {Weekday.*}
+
+export {Date, read_date}
+
+# Year, month from 1 to 12, and day.
+Date : [Date(Int, Nat, Nat)].(
+  # Returns the date, or `Error(OutOfRange)` when the month has no such day.
+  new : (Int, Month, Nat) -> Result(Date, [OutOfRange])
+  new(year, month, day) -> Date.from_parts({year, month: month.number(), day})
+  expect Date.new(2024, February, 29).map(.to_iso8601()) == Ok("2024-02-29")
+  expect Date.new(2023, February, 29) == Error(OutOfRange)
+
+  # Returns the date with a month from 1 to 12, or `Error(OutOfRange)` when
+  # there is no such date.
+  from_parts : {year: Int, month: Nat, day: Nat} -> Result(Date, [OutOfRange])
+  from_parts({year, month, day}) -> (
+    month is 1..12 & day >= 1 & day <= days_in_month(year, month)
+      else return Error(OutOfRange)
+    Ok(Date(year, month, day))
+  )
+  expect Date.from_parts({year: 2024, month: 6, day: 19}) == Date.new(2024, June, 19)
+  expect Date.from_parts({year: 2024, month: 13, day: 1}) == Error(OutOfRange)
+
+  # Returns the year, the month from 1 to 12, and the day.
+  to_parts : Date -> {year: Int, month: Nat, day: Nat}
+  to_parts(Date(year, month, day)) -> {year, month, day}
+  expect Date.new(2024, June, 19).map(.to_parts()) == Ok({year: 2024, month: 6, day: 19})
+
+  # Returns the date a number of days after 1970-01-01.
+  of_unix_days : Int -> Date
+  of_unix_days(days) -> (
+    (year, month, day) = date_of_days(days)
+    Date(year, month, day)
+  )
+  expect Date.of_unix_days(1).to_iso8601() == "1970-01-02"
+  expect Date.of_unix_days(-1).to_iso8601() == "1969-12-31"
+
+  # Returns the number of days from 1970-01-01 to the date, negative before
+  # it.
+  to_unix_days : Date -> Int
+  to_unix_days(Date(year, month, day)) -> days_of_date(year, month, day)
+  expect Date.new(1970, January, 2).map(.to_unix_days()) == Ok(1)
+
+  # Returns the year.
+  year : Date -> Int
+  year(Date(year, _, _)) -> year
+
+  # Returns the month.
+  month : Date -> Month
+  month(Date(_, month, _)) -> Month.from_number(month).ok_or(December)
+  expect Date.new(2024, June, 19).map(.month()) == Ok(June)
+
+  # Returns the day of the month, from 1.
+  day : Date -> Nat
+  day(Date(_, _, day)) -> day
+
+  # Returns the day of the week.
+  weekday : Date -> Weekday
+  weekday(date) ->
+    Weekday.from_number(weekday_number(date.to_unix_days())).ok_or(Sunday)
+  expect Date.new(2024, June, 19).map(.weekday()) == Ok(Wednesday)
+
+  # Returns the day of the year, from 1 through 366.
+  day_of_year : Date -> Nat
+  day_of_year(date is Date(year, _, _)) -> date.days_since(Date(year, 1, 1)).abs() + 1
+  expect Date.new(2024, December, 31).map(.day_of_year()) == Ok(366)
+
+  # Returns the date's ISO 8601 week, from 1 through 53, and the year the
+  # week belongs to.
+  #
+  # Weeks start on `Monday`. Week 1 is the one with the year's first
+  # Thursday, so the first days of January may belong to the year before and
+  # the last days of December to the year after.
+  iso_week : Date -> {year: Int, week: Nat}
+  iso_week(date) -> calendar_week(date.to_unix_days())
+  expect Date.new(2024, June, 19).map(.iso_week()) == Ok({year: 2024, week: 25})
+  expect Date.new(2021, January, 3).map(.iso_week()) == Ok({year: 2020, week: 53})
+
+  # Returns the weekday of an ISO 8601 week, or `Error(OutOfRange)` when the
+  # year has no such week.
+  from_iso_week : ({year: Int, week: Nat}, Weekday) -> Result(Date, [OutOfRange])
+  from_iso_week({year, week}, weekday) -> (
+    monday = Date(year, 1, 4)
+      .on_or_before(Monday)
+      .shift(Period.of_weeks(Int.of_nat(week) - 1))
+    monday.iso_week() == {year, week} else return Error(OutOfRange)
+    Ok(monday.on_or_after(weekday))
+  )
+  expect Date.from_iso_week({year: 2020, week: 53}, Sunday) == Date.new(2021, January, 3)
+  expect Date.from_iso_week({year: 2024, week: 53}, Sunday) == Error(OutOfRange)
+
+  expect Date.from_iso_week({year: 2024, week: 0}, Sunday) == Error(OutOfRange)
+
+  # Returns whether the date's year has a 29 February.
+  is_in_leap_year : Date -> Bool
+  is_in_leap_year(Date(year, _, _)) -> is_leap_year(year)
+  expect Date.new(2024, June, 19).map(.is_in_leap_year()) == Ok(True)
+
+  # Returns the first day of the date's month.
+  first_of_month : Date -> Date
+  first_of_month(Date(year, month, _)) -> Date(year, month, 1)
+  expect Date.new(2024, June, 19).map(.first_of_month()) == Date.new(2024, June, 1)
+
+  # Returns the last day of the date's month.
+  last_of_month : Date -> Date
+  last_of_month(Date(year, month, _)) -> Date(year, month, days_in_month(year, month))
+  expect Date.new(2024, June, 19).map(.last_of_month()) == Date.new(2024, June, 30)
+
+  # Returns the first date with the given weekday that is not before this
+  # one.
+  #
+  # The third Thursday of a month is two weeks after the first:
+  # `date.first_of_month().on_or_after(Thursday).shift(Period.of_weeks(2))`.
+  on_or_after : (Date, Weekday) -> Date
+  on_or_after(date, weekday) ->
+    date.shift(Period.of_days(Int.of_nat(weekday.days_since(date.weekday()))))
+  expect Date.new(2024, June, 19).map(.on_or_after(Monday)) == Date.new(2024, June, 24)
+  expect Date.new(2024, June, 19).map(.on_or_after(Wednesday)) == Date.new(2024, June, 19)
+
+  # Returns the last date with the given weekday that is not after this one.
+  on_or_before : (Date, Weekday) -> Date
+  on_or_before(date, weekday) ->
+    date.shift(Period.of_days(-Int.of_nat(date.weekday().days_since(weekday))))
+  expect Date.new(2024, June, 19).map(.on_or_before(Monday)) == Date.new(2024, June, 17)
+
+  # Returns the date shifted by the months of the given period, and then by
+  # its days.
+  #
+  # A day that the new month does not have becomes the month's last. To
+  # repeat a date every month, shift the first one by 1 month, by 2 and so
+  # on, since shifting each result again keeps the shorter day.
+  shift : (Date, Period) -> Date
+  shift(date is Date(year, month, day), period) -> (
+    if period.months() == 0 return Date.of_unix_days(date.to_unix_days() + period.days())
+    months = year * 12 + Int.of_nat(month) - 1 + period.months()
+    new_year = months / 12
+    new_month = (months % 12).abs() + 1
+    fitted = Date(new_year, new_month, day.min(days_in_month(new_year, new_month)))
+    if period.days() == 0 then fitted
+    else Date.of_unix_days(fitted.to_unix_days() + period.days())
+  )
+  expect Date.new(2024, January, 31).map(.shift(Period.of_months(1)))
+    == Date.new(2024, February, 29)
+  expect Date.new(2024, January, 31).map(.shift(Period.of_months(2)))
+    == Date.new(2024, March, 31)
+  expect Date.new(2024, March, 1).map(.shift(Period.of_days(-1)))
+    == Date.new(2024, February, 29)
+
+  # Returns the number of days from the second date to the first, negative
+  # when the first is earlier.
+  days_since : (Date, Date) -> Int
+  days_since(later, earlier) -> later.to_unix_days() - earlier.to_unix_days()
+  expect Date.of_unix_days(10).days_since(Date.of_unix_days(3)) == 7
+
+  # Returns the period from the second date to the first, in whole months
+  # and then days.
+  #
+  # Shifting the second date by it gives the first.
+  period_since : (Date, Date) -> Period
+  period_since(later is Date(y2, m2, d2), earlier is Date(y1, m1, d1)) -> (
+    apart = (y2 - y1) * 12 + Int.of_nat(m2) - Int.of_nat(m1)
+    months =
+      if later > earlier & d2 < d1 then apart - 1
+      if later < earlier & d2 > d1 then apart + 1
+      else apart
+    reached = earlier.shift(Period.of_months(months))
+    Period.of_months(months) + Period.of_days(later.days_since(reached))
+  )
+  expect Date.new(2024, March, 20).map2(Date.new(2024, January, 15), Date.period_since)
+    == Ok(Period.of_months(2) + Period.of_days(5))
+  expect Date.new(2024, February, 29).map2(Date.new(2024, January, 31), Date.period_since)
+    == Ok(Period.of_days(29))
+
+  # Parses a date such as `2024-06-19`.
+  #
+  # Accepts a sign and six digits for the year, as in `-000043-03-15`.
+  # Returns `Error(Malformed)` for other text and a date that does not exist.
+  from_iso8601 : Str -> Result(Date, [Malformed])
+  from_iso8601(text) -> (
+    (date, rest) = read_date(text.to_utf8())?
+    if rest.is_empty() then Ok(date) else Error(Malformed)
+  )
+  expect Date.from_iso8601("2024-06-19").map(.weekday()) == Ok(Wednesday)
+  expect Date.from_iso8601("2024-02-30") == Error(Malformed)
+  expect Date.from_iso8601("2024-6-19") == Error(Malformed)
+
+  # Formats the date as in `2024-06-19`.
+  #
+  # A year before 0 or after 9999 has a sign and at least six digits.
+  to_iso8601 : Date -> Str
+  to_iso8601(Date(year, month, day)) ->
+    "${write_year(year)}-${write_two_digits(month)}-${write_two_digits(day)}"
+  expect Date.new(2024, June, 19).map(.to_iso8601()) == Ok("2024-06-19")
+  expect Date.new(-43, March, 15).map(.to_iso8601()) == Ok("-000043-03-15")
+
+  # Formats the date by a pattern such as `%A, %-d %B %Y`.
+  #
+  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
+  # asks for more than a date.
+  format : (Date, Str) -> Result(Str, [UnsupportedDirective(Str)])
+  format(date, pattern) -> format_fields(
+    {date: Known(date.to_parts()), time: Unknown, zone: Unknown}, pattern
+  )
+  expect Date.of_unix_days(0).format("%A, %-d %B %Y") == Ok("Thursday, 1 January 1970")
+  expect Date.of_unix_days(0).format("%H") == Error(UnsupportedDirective("%H"))
+
+  # Parses a date by a pattern such as `%d/%m/%Y`.
+  #
+  # Returns `Error(Malformed)` when the text does not fit the pattern or is no
+  # date, and `Error(IncompletePattern)` when the pattern leaves out part of a
+  # date. A time in the text is checked and left out.
+  parse : (Str, Str) ->
+    Result(Date, [Malformed, UnsupportedDirective(Str), IncompletePattern])
+  parse(text, pattern) -> (
+    parts = parse_date(parse_fields(text, pattern)?)?
+    Date.from_parts(parts).set_error(Malformed)
+  )
+  expect Date.parse("19/06/2024", "%d/%m/%Y").map(.to_iso8601()) == Ok("2024-06-19")
+  expect Date.parse("19/06", "%d/%m") == Error(IncompletePattern)
+
+  # Compares two dates, the earlier first.
+  compare : (Date, Date) -> Order
+
+  # Feeds the date to the hasher, and returns the hasher.
+  hash_into : (Date, h) -> h where Hasher(h)
+
+  # Formats the date for debugging.
+  inspect : Date -> Str
+)
+
+write_year : Int -> Str
+write_year(year) ->
+  if year is 0..9999 then write_padded(year, 4)
+  if year.is_negative() then write_padded(year, 6)
+  else "+".concat(write_padded(year, 6))
+
+read_date : List(U8) -> Result((Date, List(U8)), [Malformed])
+read_date(bytes) -> (
+  (year, bytes) = read_year(bytes)?
+  (month, bytes) = read_two_digits(read_byte(bytes, '-')?)?
+  (day, bytes) = read_two_digits(read_byte(bytes, '-')?)?
+  date = Date.from_parts({year, month, day}).set_error(Malformed)?
+  Ok((date, bytes))
+)
+
+read_year : List(U8) -> Result((Int, List(U8)), [Malformed])
+read_year([sign is ('+' | '-'), *rest]) -> (
+  (high, rest) = read_two_digits(rest)?
+  (low, rest) = read_four_digits(rest)?
+  year = Int.of_nat(high * 10000 + low)
+  if sign == '+' return Ok((year, rest))
+  if year == 0 then Error(Malformed) else Ok((-year, rest))
+)
+read_year(bytes) -> read_four_digits(bytes).map(|(year, rest)| (Int.of_nat(year), rest))
+
+expect ["-000043-03-15", "+010000-01-01", "0000-02-29"].all(|text|
+  Date.from_iso8601(text).map(.to_iso8601()) == Ok(text)
+)
+expect [
+  "", "2024", "2024-06", "20240619", "2024-06-19T", "-000000-01-01", "2024-00-01",
+  "2024-01-00", "2023-02-29", "24-06-19", "2024/06/19", "+2024-06-19",
+].all(|text| Date.from_iso8601(text) == Error(Malformed))
+
+# Every day from 1995 to 2030 against the period from two others.
+expect List.range(12800).all(|days| (
+  date = Date.of_unix_days(Int.of_nat(days) + 9131)
+  [Date(2000, 2, 29), Date(2015, 1, 31)].all(|other|
+    other.shift(date.period_since(other)) == date
+      & date.shift(other.period_since(date)) == other
+  )
+    & Date.from_iso_week(date.iso_week(), date.weekday()) == Ok(date)
+))

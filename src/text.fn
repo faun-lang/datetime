@@ -1,0 +1,79 @@
+# Reading and writing the numbers of a date. A reader returns its value and
+# the bytes after it.
+
+export {
+  read_two_digits,
+  read_four_digits,
+  read_digits,
+  read_byte,
+  read_decimals,
+  write_two_digits,
+  write_padded,
+  write_decimals,
+}
+
+digit_value : U8 -> Result(Nat, [Malformed])
+digit_value(byte) ->
+  if byte.is_ascii_digit() then Ok(byte.to_nat() - 48) else Error(Malformed)
+
+read_two_digits : List(U8) -> Result((Nat, List(U8)), [Malformed])
+read_two_digits([a, b, *rest]) -> Ok((digit_value(a)? * 10 + digit_value(b)?, rest))
+read_two_digits(_) -> Error(Malformed)
+expect read_two_digits("07:".to_utf8()) == Ok((7, [':']))
+expect read_two_digits("7:".to_utf8()) == Error(Malformed)
+
+read_four_digits : List(U8) -> Result((Nat, List(U8)), [Malformed])
+read_four_digits(bytes) -> (
+  (high, bytes) = read_two_digits(bytes)?
+  (low, bytes) = read_two_digits(bytes)?
+  Ok((high * 100 + low, bytes))
+)
+
+# One digit up to `most`, as many as there are.
+read_digits : (List(U8), Nat) -> Result((Nat, List(U8)), [Malformed])
+read_digits(bytes, most) -> (
+  digits = bytes.keep(most).keep_while(.is_ascii_digit())
+  value = Nat.from_utf8(digits)?
+  Ok((value, bytes.drop(digits.size())))
+)
+expect read_digits("123".to_utf8(), 2) == Ok((12, ['3']))
+expect read_digits("".to_utf8(), 2) == Error(Malformed)
+
+read_byte : (List(U8), U8) -> Result(List(U8), [Malformed])
+read_byte([byte, *rest], wanted) if byte == wanted then Ok(rest)
+read_byte(_, _) -> Error(Malformed)
+
+# One to nine digits after a decimal point, as billionths.
+read_decimals : List(U8) -> Result((Nat, List(U8)), [Malformed])
+read_decimals(bytes) -> (
+  digits = bytes.keep_while(.is_ascii_digit())
+  digits.size() is 1..9 else return Error(Malformed)
+  value = Nat.from_utf8(digits)?
+  Ok((value * 10.pow(9 - digits.size()), bytes.drop(digits.size())))
+)
+expect read_decimals("25Z".to_utf8()) == Ok((250000000, ['Z']))
+expect read_decimals("1234567891".to_utf8()) == Error(Malformed)
+
+write_two_digits : Nat -> Str
+write_two_digits(value) -> if value < 10 then "0${value}" else "${value}"
+
+# `value` after zeros that bring it to `width` digits, not counting a `-`.
+write_padded : (Int, Nat) -> Str
+write_padded(value, width) -> (
+  digits = value.abs().inspect()
+  zeros = "0".repeat(width - digits.size())
+  if value.is_negative() then "-${zeros}${digits}" else "${zeros}${digits}"
+)
+expect write_padded(-5, 4) == "-0005"
+
+# The decimals of a second with the `.` before them, or nothing for none.
+write_decimals : Nat -> Str
+write_decimals(0) -> ""
+write_decimals(nanoseconds) ->
+  ".".concat(without_last_zeros(write_padded(Int.of_nat(nanoseconds), 9)))
+expect write_decimals(250000000) == ".25"
+expect write_decimals(1) == ".000000001"
+
+without_last_zeros : Str -> Str
+without_last_zeros(digits) ->
+  if digits.ends_with("0") then without_last_zeros(digits.drop_suffix("0")) else digits

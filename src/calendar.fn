@@ -1,0 +1,71 @@
+# The proleptic Gregorian calendar as arithmetic on days counted from
+# 1970-01-01. A month is a number from 1 to 12.
+
+export {is_leap_year, days_in_month, days_of_date, date_of_days, weekday_number, iso_week}
+
+is_leap_year : Int -> Bool
+is_leap_year(year) -> year % 4 == 0 & (year % 100 != 0 | year % 400 == 0)
+expect [2024, 2000, 0, -4].all(is_leap_year)
+expect ![1900, 2023, -1].any(is_leap_year)
+
+days_in_month : (Int, Nat) -> Nat
+days_in_month(year, 2) -> if is_leap_year(year) then 29 else 28
+days_in_month(_, 4 | 6 | 9 | 11) -> 30
+days_in_month(_, _) -> 31
+
+# Howard Hinnant's `days_from_civil`. An era is 400 years from the first of
+# March, so a leap day ends its year.
+days_of_date : (Int, Nat, Nat) -> Int
+days_of_date(year, month, day) -> (
+  shifted_year = if month <= 2 then year - 1 else year
+  year_of_era = (shifted_year % 400).abs()
+  day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+  day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year
+  shifted_year / 400 * 146097 + Int.of_nat(day_of_era) - 719468
+)
+expect days_of_date(1970, 1, 1) == 0
+expect days_of_date(2000, 3, 1) == 11017
+expect days_of_date(-9999, 1, 1) == -4371587
+
+# Hinnant's `civil_from_days`, the inverse of `days_of_date`.
+date_of_days : Int -> (Int, Nat, Nat)
+date_of_days(days) -> (
+  shifted = days + 719468
+  day_of_era = (shifted % 146097).abs()
+  year_of_era = (
+    day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096
+  ) / 365
+  day_of_year = day_of_era
+    - (365 * year_of_era + year_of_era / 4 - year_of_era / 100)
+  months_from_march = (5 * day_of_year + 2) / 153
+  day = day_of_year - (153 * months_from_march + 2) / 5 + 1
+  month = if months_from_march < 10 then months_from_march + 3 else months_from_march - 9
+  year = shifted / 146097 * 400 + Int.of_nat(year_of_era)
+  (if month <= 2 then year + 1 else year, month, day)
+)
+expect date_of_days(-1) == (1969, 12, 31)
+expect date_of_days(11016) == (2000, 2, 29)
+
+expect [-4371587, -719528, -719469, -719468, -1, 0, 58, 59, 11016, 11017, 2932896].all(
+  |days| (
+    (year, month, day) = date_of_days(days)
+    days_of_date(year, month, day) == days
+  )
+)
+
+# From 1 for Monday to 7 for Sunday, as ISO 8601 numbers them.
+weekday_number : Int -> Nat
+weekday_number(days) -> ((days + 3) % 7).abs() + 1
+expect weekday_number(0) == 4
+expect weekday_number(-4) == 7
+
+# The ISO 8601 year and week of a day: those of the week's Thursday, since a
+# week belongs to the year with most of its days.
+iso_week : Int -> {year: Int, week: Nat}
+iso_week(days) -> (
+  thursday = days - Int.of_nat(weekday_number(days)) + 4
+  (year, _, _) = date_of_days(thursday)
+  {year, week: (thursday - days_of_date(year, 1, 1)).abs() / 7 + 1}
+)
+expect iso_week(days_of_date(2021, 1, 3)) == {year: 2020, week: 53}
+expect iso_week(days_of_date(2024, 12, 30)) == {year: 2025, week: 1}

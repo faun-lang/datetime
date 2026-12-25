@@ -1,0 +1,74 @@
+# A length of time in calendar units, such as a month or 10 days.
+#
+# How long a month or a day lasts depends on where it starts, so a period is
+# not a `Duration`. A year is always 12 months and a week 7 days, but months
+# and days stay apart.
+
+export {Period}
+
+Period : [Period({months: Int, days: Int})].(
+  # The period of no months and no days.
+  zero : Period
+  zero = Period({months: Int.zero, days: Int.zero})
+
+  # Returns a period from a count of years, each of 12 months.
+  of_years : Int -> Period
+  of_years(count) -> Period.of_months(count * 12)
+  expect Period.of_years(1) == Period.of_months(12)
+
+  # Returns a period from a count of months.
+  of_months : Int -> Period
+  of_months(count) -> Period({months: count, days: Int.zero})
+
+  # Returns a period from a count of weeks, each of 7 days.
+  of_weeks : Int -> Period
+  of_weeks(count) -> Period.of_days(count * 7)
+  expect Period.of_weeks(2) == Period.of_days(14)
+
+  # Returns a period from a count of days.
+  of_days : Int -> Period
+  of_days(count) -> Period({months: Int.zero, days: count})
+
+  # Returns the months in the period, including 12 for each year.
+  months : Period -> Int
+  months(Period(period)) -> period.months
+  expect (Period.of_years(2) + Period.of_months(3)).months() == 27
+
+  # Returns the days in the period, including 7 for each week. A month adds
+  # no days.
+  days : Period -> Int
+  days(Period(period)) -> period.days
+  expect (Period.of_months(1) + Period.of_weeks(1)).days() == 7
+
+  # Negates the months and the days.
+  neg : Period -> Period
+  neg(Period(period)) -> Period({months: -period.months, days: -period.days})
+  expect -Period.of_days(2) == Period.of_days(-2)
+
+  # Adds two periods, months to months and days to days.
+  add : (Period, Period) -> Period
+  add(Period(a), Period(b)) -> Period({months: a.months + b.months, days: a.days + b.days})
+  expect Period.of_days(20) + Period.of_days(20) == Period.of_days(40)
+
+  # Subtracts the second period from the first, months from months and days
+  # from days.
+  sub : (Period, Period) -> Period
+  sub(a, b) -> a + -b
+  expect Period.of_weeks(1) - Period.of_days(1) == Period.of_days(6)
+
+  # Scales the period by an integer factor.
+  scale : (Period, Int) -> Period
+  scale(Period(period), factor) ->
+    Period({months: period.months * factor, days: period.days * factor})
+  expect Period.of_months(1).scale(3) == Period.of_months(3)
+
+  # Returns whether two periods have the same months and the same days.
+  equals : (Period, Period) -> Bool
+  expect Period.of_months(1) != Period.of_days(30)
+
+  # Feeds the period to the hasher, and returns the hasher.
+  hash_into : (Period, h) -> h where Hasher(h)
+
+  # Formats the period for debugging.
+  inspect : Period -> Str
+)

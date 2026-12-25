@@ -1,0 +1,170 @@
+# A time of day, such as 15:30, with no date and no time zone.
+#
+# Times run from 00:00:00 to 23:59:59.999999999. There is no leap second
+# 23:59:60, as in `Timestamp`.
+
+import faun {Duration}
+import pattern {format_fields, parse_fields, parse_time}
+import text {
+  read_byte,
+  read_two_digits,
+  read_decimals,
+  write_two_digits,
+  write_decimals,
+}
+
+export {Time, read_time}
+
+# Nanoseconds since midnight, less than a day's.
+Time : [Time(Nat)].(
+  # The time that starts a day, 00:00:00.
+  midnight : Time
+  midnight = Time(0)
+
+  # Returns the time at an hour, a minute and a second, or
+  # `Error(OutOfRange)` when no clock shows it.
+  new : (Nat, Nat, Nat) -> Result(Time, [OutOfRange])
+  new(hour, minute, second) -> Time.from_parts({hour, minute, second, nanosecond: 0})
+  expect Time.new(15, 30, 0).map(.to_iso8601()) == Ok("15:30:00")
+  expect Time.new(24, 0, 0) == Error(OutOfRange)
+
+  # Returns the time with a nanosecond from 0 through 999999999, or
+  # `Error(OutOfRange)` when no clock shows it.
+  from_parts :
+    {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat} -> Result(Time, [OutOfRange])
+  from_parts({hour, minute, second, nanosecond}) -> (
+    hour < 24 & minute < 60 & second < 60 & nanosecond < 1000000000
+      else return Error(OutOfRange)
+    Ok(Time(((hour * 60 + minute) * 60 + second) * 1000000000 + nanosecond))
+  )
+  expect Time.from_parts({hour: 15, minute: 30, second: 0, nanosecond: 0})
+    == Time.new(15, 30, 0)
+
+  # Returns the hour, the minute, the second and the nanoseconds past it.
+  to_parts : Time -> {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat}
+  to_parts(time) -> {
+    hour: time.hour(),
+    minute: time.minute(),
+    second: time.second(),
+    nanosecond: time.subsecond_nanoseconds(),
+  }
+  expect Time.midnight.to_parts() == {hour: 0, minute: 0, second: 0, nanosecond: 0}
+
+  # Returns the hour, from 0 through 23.
+  hour : Time -> Nat
+  hour(Time(count)) -> count / 3600000000000
+
+  # Returns the minute, from 0 through 59.
+  minute : Time -> Nat
+  minute(Time(count)) -> count / 60000000000 % 60
+  expect Time.new(15, 30, 45).map(.minute()) == Ok(30)
+
+  # Returns the second, from 0 through 59.
+  second : Time -> Nat
+  second(Time(count)) -> count / 1000000000 % 60
+
+  # Returns the nanoseconds since the start of the current second, from 0
+  # through 999999999.
+  subsecond_nanoseconds : Time -> Nat
+  subsecond_nanoseconds(Time(count)) -> count % 1000000000
+  expect Time.from_iso8601("15:30:45.25").map(.subsecond_nanoseconds()) == Ok(250000000)
+
+  # Returns the time shifted by the given duration, wrapping at midnight.
+  #
+  # Shift a `DateTime` to change the date too.
+  shift : (Time, Duration) -> Time
+  shift(Time(count), duration) ->
+    Time(((duration.to_nanoseconds() + Int.of_nat(count)) % 86400000000000).abs())
+  expect Time.midnight.shift(Duration.of_seconds(90)).to_iso8601() == "00:01:30"
+  expect Time.midnight.shift(Duration.of_seconds(-1)).to_iso8601() == "23:59:59"
+
+  # Returns the signed duration from the second time to the first on the same
+  # day.
+  since : (Time, Time) -> Duration
+  since(Time(later), Time(earlier)) ->
+    Duration.of_nanoseconds(Int.of_nat(later) - Int.of_nat(earlier))
+  expect Time.new(0, 1, 30).map(.since(Time.midnight)) == Ok(Duration.of_seconds(90))
+
+  # Parses a time such as `15:30`, `15:30:45` or `15:30:45.25`.
+  #
+  # Accepts up to nine decimals of a second. Returns `Error(Malformed)` for
+  # other text and a time that no clock shows.
+  from_iso8601 : Str -> Result(Time, [Malformed])
+  from_iso8601(text) -> (
+    (time, rest) = read_time(text.to_utf8())?
+    if rest.is_empty() then Ok(time) else Error(Malformed)
+  )
+  expect Time.from_iso8601("15:30") == Time.new(15, 30, 0)
+  expect Time.from_iso8601("24:00") == Error(Malformed)
+
+  # Formats the time with only the fractional digits needed.
+  to_iso8601 : Time -> Str
+  to_iso8601(time) -> (
+    decimals = write_decimals(time.subsecond_nanoseconds())
+    "${write_two_digits(time.hour())}:${write_two_digits(time.minute())}:${write_two_digits(time.second())}${decimals}"
+  )
+  expect Time.new(9, 5, 0).map(.to_iso8601()) == Ok("09:05:00")
+  expect Time.from_iso8601("09:05:00.250").map(.to_iso8601()) == Ok("09:05:00.25")
+
+  # Formats the time by a pattern such as `%H:%M`.
+  #
+  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
+  # asks for more than a time.
+  format : (Time, Str) -> Result(Str, [UnsupportedDirective(Str)])
+  format(time, pattern) -> format_fields(
+    {date: Unknown, time: Known(time.to_parts()), zone: Unknown}, pattern
+  )
+  expect Time.midnight.format("%-I:%M %p") == Ok("12:00 AM")
+  expect Time.midnight.format("%Y") == Error(UnsupportedDirective("%Y"))
+
+  # Parses a time by a pattern such as `%I:%M %p`.
+  #
+  # The minute and the second are 0 where the pattern leaves them out.
+  # Returns `Error(Malformed)` when the text does not fit the pattern or is no
+  # time, and `Error(IncompletePattern)` when the pattern has no hour.
+  parse : (Str, Str) ->
+    Result(Time, [Malformed, UnsupportedDirective(Str), IncompletePattern])
+  parse(text, pattern) -> (
+    parts = parse_time(parse_fields(text, pattern)?)?
+    Time.from_parts(parts).set_error(Malformed)
+  )
+  expect Time.parse("3:30 PM", "%I:%M %p").map(.to_iso8601()) == Ok("15:30:00")
+  expect Time.parse("3:30", "%I:%M") == Error(IncompletePattern)
+
+  # Compares two times, the earlier first.
+  compare : (Time, Time) -> Order
+
+  # Feeds the time to the hasher, and returns the hasher.
+  hash_into : (Time, h) -> h where Hasher(h)
+
+  # Formats the time for debugging.
+  inspect : Time -> Str
+)
+
+read_time : List(U8) -> Result((Time, List(U8)), [Malformed])
+read_time(bytes) -> (
+  (hour, bytes) = read_two_digits(bytes)?
+  (minute, bytes) = read_two_digits(read_byte(bytes, ':')?)?
+  (second, bytes) = bytes is (
+    [':', *rest] then read_two_digits(rest)?
+    _ return finish_time(hour, minute, 0, 0, bytes)
+  )
+  (nanosecond, bytes) = bytes is (
+    ['.', *rest] then read_decimals(rest)?
+    _ then (0, bytes)
+  )
+  finish_time(hour, minute, second, nanosecond, bytes)
+)
+
+finish_time :
+  (Nat, Nat, Nat, Nat, List(U8)) -> Result((Time, List(U8)), [Malformed])
+finish_time(hour, minute, second, nanosecond, rest) ->
+  Time.from_parts({hour, minute, second, nanosecond})
+    .map(|time| (time, rest))
+    .set_error(Malformed)
+
+expect [
+  "", "15", "15:3", "1530", "15:30:", "15:30:60", "15:30:45.", "15:60", "T15:30",
+  "15:30:45.1234567891", "15:30.5", "15:30Z",
+].all(|text| Time.from_iso8601(text) == Error(Malformed))

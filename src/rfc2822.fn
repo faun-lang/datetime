@@ -1,0 +1,79 @@
+# The dates of email headers, `Wed, 19 Jun 2024 15:30:00 -0400`.
+
+import calendar {days_of_date, weekday_number}
+import month {Month.*}
+import pattern {DateParts, TimeParts}
+import text {read_digits}
+import weekday {Weekday.*}
+
+export {read_rfc2822}
+
+# The date, the time and the offset in minutes that a header has.
+read_rfc2822 : Str ->
+  Result({date: DateParts, time: TimeParts, offset_minutes: Int}, [Malformed])
+read_rfc2822(text) -> (
+  # A comment in parentheses may follow, often the zone's abbreviation.
+  words = text.words()
+  words = words.keep_while(|word| !word.starts_with("("))
+  (weekday, words) = words is (
+    [first, *rest] if first.ends_with(",") then (Ok(first.drop_suffix(",")), rest)
+    _ then (Error(Missing), words)
+  )
+  words is [day, month, year, clock, zone] else return Error(Malformed)
+  date = {
+    year: Int.of_nat(read_number(year, 4)?),
+    month: Month.all
+      .find(|each| each.short_name() == month)
+      .set_error(Malformed)?
+      .number(),
+    day: read_number(day, 2)?,
+  }
+  year.size() == 4 else return Error(Malformed)
+  if weekday is Ok(name) & name != weekday_name(date) return Error(Malformed)
+  Ok({date, time: read_clock(clock)?, offset_minutes: read_zone(zone)?})
+)
+
+weekday_name : DateParts -> Str
+weekday_name({year, month, day}) ->
+  Weekday.from_number(weekday_number(days_of_date(year, month, day)))
+    .map(.short_name())
+    .ok_or("")
+
+read_number : (Str, Nat) -> Result(Nat, [Malformed])
+read_number(text, most_digits) -> (
+  (value, rest) = read_digits(text.to_utf8(), most_digits)?
+  if rest.is_empty() then Ok(value) else Error(Malformed)
+)
+
+read_clock : Str -> Result(TimeParts, [Malformed])
+read_clock(text) -> (
+  text.split(":").try_map(|part| read_number(part, 2))? is [hour, minute, *seconds]
+    else return Error(Malformed)
+  seconds is (
+    [] then Ok({hour, minute, second: 0, nanosecond: 0})
+    [second] then Ok({hour, minute, second, nanosecond: 0})
+    _ then Error(Malformed)
+  )
+)
+
+# An offset in minutes, or one of the names that RFC 2822 keeps.
+read_zone : Str -> Result(Int, [Malformed])
+read_zone("GMT" | "UT" | "UTC" | "Z") -> Ok(Int.zero)
+read_zone("EDT") -> Ok(-240)
+read_zone("EST" | "CDT") -> Ok(-300)
+read_zone("CST" | "MDT") -> Ok(-360)
+read_zone("MST" | "PDT") -> Ok(-420)
+read_zone("PST") -> Ok(-480)
+read_zone(text) -> text.to_utf8() is (
+  ['+', *digits] then read_minutes(digits)
+  ['-', *digits] then read_minutes(digits).map(Int.neg)
+  _ then Error(Malformed)
+)
+
+read_minutes : List(U8) -> Result(Int, [Malformed])
+read_minutes(digits) -> (
+  digits.size() == 4 else return Error(Malformed)
+  (value, rest) = read_digits(digits, 4)?
+  rest.is_empty() & value / 100 < 24 & value % 100 < 60 else return Error(Malformed)
+  Ok(Int.of_nat(value / 100 * 60 + value % 100))
+)

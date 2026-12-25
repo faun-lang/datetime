@@ -1,0 +1,71 @@
+# Answers the questions that `check.py` writes, one on each line.
+
+package {uses: {datetime: "../src/datetime"}}
+
+import datetime {
+  Date,
+  DateTime,
+  Period,
+  ZonedDateTime,
+  zone_named,
+}
+
+main!(host) -> (
+  lines = host.stdin.read_lines!().ok_or([])
+  _ = host.stdout.write!(lines.map(|line| "${answer(line)}\n").join("").to_utf8())
+  host.exit!(0)
+)
+
+answer : Str -> Str
+answer(line) -> answered(line.split("|")).ok_or("error")
+
+answered(words) -> words is (
+  ["moment", name, seconds] then (
+    zone = zone_named(name)?
+    moment = at(seconds)?
+    zoned = ZonedDateTime.of_timestamp(moment, zone)
+    next = zone.next_change(moment).map(.to_rfc3339()).ok_or("none")
+    Ok("${zoned.to_rfc9557()} ${zone.abbreviation_at(moment)} ${zone.is_daylight_at(moment)} ${next}")
+  )
+  ["local", name, text] then (
+    zone = zone_named(name)?
+    datetime = DateTime.from_iso8601(text)?
+    occurrences = zone.occurrences(datetime) is (
+      Once(moment) then "once ${moment.to_rfc3339()}"
+      Twice(a, b) then "twice ${a.to_rfc3339()} ${b.to_rfc3339()}"
+      Skipped(a, b) then "skipped ${a.to_rfc3339()} ${b.to_rfc3339()}"
+    )
+    start = ZonedDateTime.start_of_day(datetime.date(), zone).timestamp().to_rfc3339()
+    Ok("${occurrences} ${start}")
+  )
+  ["shift", name, seconds, months, days] then (
+    zoned = ZonedDateTime.of_timestamp(at(seconds)?, zone_named(name)?)
+    period = Period.of_months(Int.from_str(months)?) + Period.of_days(Int.from_str(days)?)
+    Ok(zoned.shift_date(period).to_rfc9557())
+  )
+  ["span", name, later, earlier] then (
+    zone = zone_named(name)?
+    first = ZonedDateTime.of_timestamp(at(earlier)?, zone)
+    second = ZonedDateTime.of_timestamp(at(later)?, zone)
+    span = second.span_since(first)
+    period = span.period()
+    returns = first.shift_date(period).shift(span.duration()) == second
+    Ok("${period.months()} ${period.days()} ${span.duration().to_nanoseconds()} ${returns}")
+  )
+  ["dates", later, earlier] then (
+    second = Date.from_iso8601(later)?
+    first = Date.from_iso8601(earlier)?
+    period = second.period_since(first)
+    week = second.iso_week()
+    pattern = second.format("%A %a %d %e %-d %B %b %m %y %j %u").ok_or("")
+    Ok("${period.months()} ${period.days()} ${second.days_since(first)} ${week.year} ${week.week} ${pattern}")
+  )
+  ["write", name, seconds] then (
+    zoned = ZonedDateTime.of_timestamp(at(seconds)?, zone_named(name)?)
+    pattern = zoned.format("%Y-%m-%d %H:%M:%S %I %p %P %z %:z %Z %s").ok_or("")
+    Ok("${pattern} ${zoned.to_rfc2822()} ${zoned.to_http_date()}")
+  )
+  _ then Error(Malformed)
+)
+
+at(text) -> Int.from_str(text).map(Timestamp.of_unix_seconds)

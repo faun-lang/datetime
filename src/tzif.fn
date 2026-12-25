@@ -1,0 +1,133 @@
+# The time zone files of RFC 8536, as `zic` compiles them from the IANA
+# database.
+
+import posix {Clock, PosixZone, read_posix, clock_at: posix_clock_at, changes_in}
+
+export {History, read_tzif, clock_at, next_change}
+
+# How a zone's clocks have changed, and the rule they follow after the last
+# change. `clocks` has one more element than `times`: the clock before the
+# first change, then the clock from each change on.
+History = {
+  times: List(Int),
+  clocks: List(Clock),
+  rule: [NoRule, Rule(PosixZone)],
+}
+
+clock_at : (History, Int) -> Clock
+clock_at({times, clocks, rule}, seconds) -> (
+  passed = times.bisect(|time| time <= seconds)
+  if rule is Rule(zone) & passed == times.size() then posix_clock_at(zone, seconds)
+  else clocks.get(passed).ok_or(utc)
+)
+
+# The first moment after `seconds` that the clocks change, both in seconds
+# since the Unix epoch.
+next_change : (History, Int) -> Result(Int, [Missing])
+next_change(history, seconds) -> (
+  recorded = history.times.get(history.times.bisect(|time| time <= seconds))
+  if recorded is Ok(time) return (
+    if clock_at(history, time) == clock_at(history, time - 1) then next_change(history, time)
+    else Ok(time)
+  )
+  history.rule is Rule(zone) else return Error(Missing)
+  # The year in UTC may differ from the zone's, so look a year either side.
+  year = 1970 + seconds / 31556952
+  [year - 1, year, year + 1, year + 2]
+    .flat_map(|each| (
+      (start, end) = changes_in(zone, each)
+      [start, end]
+    ))
+    .keep_if(|time|
+      time > seconds & posix_clock_at(zone, time) != posix_clock_at(zone, time - 1)
+    )
+    .min()
+    .set_error(Missing)
+)
+
+utc : Clock
+utc = {offset: Int.zero, is_daylight: False, abbreviation: "UTC"}
+
+read_tzif : List(U8) -> Result(History, [Malformed])
+read_tzif(bytes) -> (
+  {version, counts, rest} = read_header(bytes)?
+  if version == 0 return read_block(rest, counts, 4).map(|(history, _)| history)
+  # The first block has 32-bit times, and the second repeats it with 64-bit.
+  second = read_header(rest.drop(block_size(counts, 4)))?
+  (history, footer) = read_block(second.rest, second.counts, 8)?
+  Ok({rule: read_footer(footer)?, *history})
+)
+
+Counts = {
+  universal: Nat, standard: Nat, leap_seconds: Nat, times: Nat, clocks: Nat, letters: Nat
+}
+
+read_header :
+  List(U8) -> Result({version: U8, counts: Counts, rest: List(U8)}, [Malformed])
+read_header(['T', 'Z', 'i', 'f', version, *rest]) -> (
+  rest.slice(15, 24).blocks(4).complete.map(big_endian) is [
+    universal, standard, leap_seconds, times, clocks, letters
+  ] else return Error(Malformed)
+  clocks >= 1 else return Error(Malformed)
+  Ok({
+    version,
+    counts: {universal, standard, leap_seconds, times, clocks, letters},
+    rest: rest.drop(39),
+  })
+)
+read_header(_) -> Error(Malformed)
+
+block_size : (Counts, Nat) -> Nat
+block_size(counts, width) -> counts.times * (width + 1)
+  + counts.clocks * 6
+  + counts.letters
+  + counts.leap_seconds * (width + 4)
+  + counts.standard
+  + counts.universal
+
+# Leap seconds are left out, since `Timestamp` does not count them.
+read_block : (List(U8), Counts, Nat) -> Result((History, List(U8)), [Malformed])
+read_block(bytes, counts, width) -> (
+  bytes.size() >= block_size(counts, width) else return Error(Malformed)
+  (times, rest) = bytes.split_at(counts.times * width)
+  (indices, rest) = rest.split_at(counts.times)
+  (records, rest) = rest.split_at(counts.clocks * 6)
+  letters = rest.keep(counts.letters)
+  kinds = records.blocks(6).complete.try_map(|record| read_clock(record, letters))?
+  clocks = [U8.zero, *indices]
+    .try_map(|index| kinds.get(index.to_nat()))
+    .set_error(Malformed)?
+  history = {times: times.blocks(width).complete.map(signed), clocks, rule: NoRule}
+  Ok((history, bytes.drop(block_size(counts, width))))
+)
+
+read_clock : (List(U8), List(U8)) -> Result(Clock, [Malformed])
+read_clock([a, b, c, d, is_daylight, index], letters) -> (
+  offset = signed([a, b, c, d])
+  offset.abs() < 93600 & index.to_nat() < letters.size() else return Error(Malformed)
+  name = letters.drop(index.to_nat()).keep_while(|byte| byte != 0)
+  abbreviation = Str.from_ascii(name).set_error(Malformed)?
+  Ok({offset, is_daylight: is_daylight != 0, abbreviation})
+)
+read_clock(_, _) -> Error(Malformed)
+
+read_footer : List(U8) -> Result([NoRule, Rule(PosixZone)], [Malformed])
+read_footer(['\n', '\n', *]) -> Ok(NoRule)
+read_footer(['\n', *text]) -> (
+  (zone, rest) = read_posix(text)?
+  if rest is ['\n', *] then Ok(Rule(zone)) else Error(Malformed)
+)
+read_footer(_) -> Error(Malformed)
+
+big_endian : List(U8) -> Nat
+big_endian(bytes) -> bytes.fold(0, |value, byte| value * 256 + byte.to_nat())
+
+# A two's complement number.
+signed : List(U8) -> Int
+signed(bytes) -> (
+  value = big_endian(bytes)
+  limit = 256.pow(bytes.size())
+  if value * 2 < limit then Int.of_nat(value) else Int.of_nat(value) - Int.of_nat(limit)
+)
+expect signed([0xff, 0xff, 0xff, 0xfe]) == -2
+expect signed([0x7f, 0xff]) == 32767

@@ -1,0 +1,99 @@
+# A month of the year.
+#
+# Months are ordered from `January` to `December`.
+
+export {Month.*}
+
+Month : [
+  January,
+  February,
+  March,
+  April,
+  May,
+  June,
+  July,
+  August,
+  September,
+  October,
+  November,
+  December,
+].(
+  # Every month, from `January` to `December`.
+  all : List(Month)
+  all = [
+    January,
+    February,
+    March,
+    April,
+    May,
+    June,
+    July,
+    August,
+    September,
+    October,
+    November,
+    December,
+  ]
+  expect Month.all.size() == 12
+
+  # Returns the month's number, from 1 for `January` to 12 for `December`.
+  number : Month -> Nat
+  number(January) -> 1
+  number(February) -> 2
+  number(March) -> 3
+  number(April) -> 4
+  number(May) -> 5
+  number(June) -> 6
+  number(July) -> 7
+  number(August) -> 8
+  number(September) -> 9
+  number(October) -> 10
+  number(November) -> 11
+  number(December) -> 12
+  expect June.number() == 6
+
+  # Returns the month with the given number, or `Error(OutOfRange)` when it
+  # is not from 1 to 12.
+  from_number : Nat -> Result(Month, [OutOfRange])
+  from_number(number) -> (
+    number >= 1 else return Error(OutOfRange)
+    Month.all.get(number - 1).set_error(OutOfRange)
+  )
+  expect Month.from_number(6) == Ok(June)
+  expect Month.from_number(13) == Error(OutOfRange)
+
+  expect Month.from_number(0) == Error(OutOfRange)
+  expect Month.all.all(|month| Month.from_number(month.number()) == Ok(month))
+
+  # Returns the month's name in English.
+  name : Month -> Str
+  name(month) -> month.inspect()
+  expect June.name() == "June"
+
+  # Returns the first three letters of the month's name in English.
+  short_name : Month -> Str
+  short_name(January) -> "Jan"
+  short_name(February) -> "Feb"
+  short_name(March) -> "Mar"
+  short_name(April) -> "Apr"
+  short_name(May) -> "May"
+  short_name(June) -> "Jun"
+  short_name(July) -> "Jul"
+  short_name(August) -> "Aug"
+  short_name(September) -> "Sep"
+  short_name(October) -> "Oct"
+  short_name(November) -> "Nov"
+  short_name(December) -> "Dec"
+  expect June.short_name() == "Jun"
+
+  expect Month.all.all(|month| month.name().starts_with(month.short_name()))
+
+  # Compares two months, the earlier in the year first.
+  compare : (Month, Month) -> Order
+
+  # Feeds the month to the hasher, and returns the hasher.
+  hash_into : (Month, h) -> h where Hasher(h)
+
+  # Formats the month as Faun source writes it.
+  inspect : Month -> Str
+)

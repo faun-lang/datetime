@@ -1,0 +1,170 @@
+# The POSIX `TZ` strings that say when clocks change every year, such as
+# `EST5EDT,M3.2.0,M11.1.0`, with the extensions of RFC 8536.
+
+import calendar {days_of_date, date_of_days, is_leap_year, days_in_month, weekday_number}
+import text {read_digits}
+
+export {Clock, PosixZone, read_posix, clock_at, changes_in}
+
+# What a zone's clocks show for a while. The offset is in seconds.
+Clock = {offset: Int, is_daylight: Bool, abbreviation: Str}
+
+PosixZone = {
+  standard: Clock,
+  daylight: [Never, Yearly({clock: Clock, start: Rule, end: Rule})],
+}
+
+# When clocks change in a year: a day, and seconds since its midnight.
+Rule = {day: RuleDay, time: Int}
+
+RuleDay = [
+  # From 1 through 365, never counting 29 February.
+  DayWithoutLeap(Nat),
+  # From 0 through 365.
+  DayFromZero(Nat),
+  # A month, a week from 1 to 5, where 5 is the last, and a weekday from
+  # 0 for Sunday.
+  DayOfWeek(Nat, Nat, Nat),
+]
+
+# The clock at a number of seconds since the Unix epoch.
+clock_at : (PosixZone, Int) -> Clock
+clock_at({standard, daylight: Never}, _) -> standard
+clock_at(zone is {standard, daylight: Yearly({clock, *})}, seconds) -> (
+  (year, _, _) = date_of_days((seconds + standard.offset) / 86400)
+  (start, end) = changes_in(zone, year)
+  is_daylight =
+    if start < end then start <= seconds & seconds < end
+    else !(end <= seconds & seconds < start)
+  if is_daylight then clock else standard
+)
+
+# When daylight saving time starts and ends in a year, in seconds since the
+# Unix epoch. Both are the same moment where it never does.
+changes_in : (PosixZone, Int) -> (Int, Int)
+changes_in({daylight: Never, *}, _) -> (0, 0)
+changes_in({standard, daylight: Yearly({clock, start, end})}, year) ->
+  (local_seconds(start, year) - standard.offset, local_seconds(end, year) - clock.offset)
+
+local_seconds : (Rule, Int) -> Int
+local_seconds({day, time}, year) -> days_of_rule(day, year) * 86400 + time
+
+days_of_rule : (RuleDay, Int) -> Int
+days_of_rule(DayWithoutLeap(day), year) ->
+  days_of_date(year, 1, 1)
+    + Int.of_nat(day)
+    - (if is_leap_year(year) & day >= 60 then 0 else 1)
+days_of_rule(DayFromZero(day), year) -> days_of_date(year, 1, 1) + Int.of_nat(day)
+days_of_rule(DayOfWeek(month, week, weekday), year) -> (
+  first = days_of_date(year, month, 1)
+  first_match = (weekday + 7 - weekday_number(first) % 7) % 7
+  match = first_match + (week - 1) * 7
+  # Only the fifth week can run past the month's end.
+  fitted = if match < days_in_month(year, month) then match else match - 7
+  first + Int.of_nat(fitted)
+)
+
+read_posix : List(U8) -> Result((PosixZone, List(U8)), [Malformed])
+read_posix(bytes) -> (
+  (name, bytes) = read_abbreviation(bytes)?
+  # The numbers count hours west of UTC.
+  (west, bytes) = read_clock(bytes, 24)?
+  standard = {offset: -west, is_daylight: False, abbreviation: name}
+  read_abbreviation(bytes) is Ok((daylight_name, rest))
+    else return Ok(({standard, daylight: Never}, bytes))
+  (daylight_west, rest) = rest is (
+    [',', *] then (west - 3600, rest)
+    _ then read_clock(rest, 24)?
+  )
+  clock = {offset: -daylight_west, is_daylight: True, abbreviation: daylight_name}
+  (start, rest) = read_rule(rest)?
+  (end, rest) = read_rule(rest)?
+  Ok(({standard, daylight: Yearly({clock, start, end})}, rest))
+)
+
+# Three letters or more, or anything between `<` and `>`.
+read_abbreviation : List(U8) -> Result((Str, List(U8)), [Malformed])
+read_abbreviation(['<', *rest]) -> (
+  name = rest.keep_while(|byte| byte != '>')
+  rest.drop(name.size()) is ['>', *after] else return Error(Malformed)
+  Ok((Str.from_ascii(name).set_error(Malformed)?, after))
+)
+read_abbreviation(bytes) -> (
+  name = bytes.keep_while(.is_ascii_letter())
+  name.size() >= 3 else return Error(Malformed)
+  Ok((Str.from_ascii(name).set_error(Malformed)?, bytes.drop(name.size())))
+)
+
+# Hours, and perhaps minutes and seconds, as seconds.
+read_clock : (List(U8), Nat) -> Result((Int, List(U8)), [Malformed])
+read_clock(['-', *rest], most_hours) ->
+  read_unsigned_clock(rest, most_hours).map(|(seconds, after)| (-seconds, after))
+read_clock(['+', *rest], most_hours) -> read_unsigned_clock(rest, most_hours)
+read_clock(bytes, most_hours) -> read_unsigned_clock(bytes, most_hours)
+
+read_unsigned_clock : (List(U8), Nat) -> Result((Int, List(U8)), [Malformed])
+read_unsigned_clock(bytes, most_hours) -> (
+  (hours, bytes) = read_digits(bytes, 3)?
+  (minutes, bytes) = read_after_colon(bytes)?
+  (seconds, bytes) = read_after_colon(bytes)?
+  hours <= most_hours & minutes < 60 & seconds < 60 else return Error(Malformed)
+  Ok((Int.of_nat((hours * 60 + minutes) * 60 + seconds), bytes))
+)
+
+read_after_colon : List(U8) -> Result((Nat, List(U8)), [Malformed])
+read_after_colon([':', *rest]) -> read_digits(rest, 2)
+read_after_colon(bytes) -> Ok((0, bytes))
+
+read_rule : List(U8) -> Result((Rule, List(U8)), [Malformed])
+read_rule([',', *bytes]) -> (
+  (day, bytes) = read_rule_day(bytes)?
+  (time, bytes) = bytes is (
+    ['/', *rest] then read_clock(rest, 167)?
+    _ then (7200, bytes)
+  )
+  Ok(({day, time}, bytes))
+)
+read_rule(_) -> Error(Malformed)
+
+read_rule_day : List(U8) -> Result((RuleDay, List(U8)), [Malformed])
+read_rule_day(['J', *rest]) -> (
+  (day, rest) = read_digits(rest, 3)?
+  if day is 1..365 then Ok((DayWithoutLeap(day), rest)) else Error(Malformed)
+)
+read_rule_day(['M', *rest]) -> (
+  (month, rest) = read_digits(rest, 2)?
+  (week, rest) = read_after_point(rest)?
+  (weekday, rest) = read_after_point(rest)?
+  month is 1..12 & week is 1..5 & weekday <= 6 else return Error(Malformed)
+  Ok((DayOfWeek(month, week, weekday), rest))
+)
+read_rule_day(bytes) -> (
+  (day, rest) = read_digits(bytes, 3)?
+  if day <= 365 then Ok((DayFromZero(day), rest)) else Error(Malformed)
+)
+
+read_after_point : List(U8) -> Result((Nat, List(U8)), [Malformed])
+read_after_point(['.', *rest]) -> read_digits(rest, 1)
+read_after_point(_) -> Error(Malformed)
+
+abbreviation_at : (Str, Int) -> Result(Str, [Malformed])
+abbreviation_at(text, seconds) ->
+  read_posix(text.to_utf8()).map(|(zone, _)| clock_at(zone, seconds).abbreviation)
+
+# New York's clocks changed at 2024-03-10T07:00Z and 2024-11-03T06:00Z.
+expect [(1710053999, "EST"), (1710054000, "EDT"), (1730613599, "EDT"), (1730613600, "EST")]
+  .all(|(seconds, name)| abbreviation_at("EST5EDT,M3.2.0,M11.1.0", seconds) == Ok(name))
+# Sydney's summer spans the new year. It ended at 2024-04-06T16:00Z and began
+# at 2024-10-05T16:00Z.
+expect [
+  (1704067200, "AEDT"), (1712419199, "AEDT"), (1712419200, "AEST"),
+  (1728143999, "AEST"), (1728144000, "AEDT"),
+].all(|(seconds, name)|
+  abbreviation_at("AEST-10AEDT,M10.1.0,M4.1.0/3", seconds) == Ok(name)
+)
+expect read_posix("<+0330>-3:30".to_utf8()).map(|(zone, _)| zone.standard)
+  == Ok({offset: 12600, is_daylight: False, abbreviation: "+0330"})
+expect [
+  "", "E5", "EST", "EST25", "EST5EDT", "EST5EDT,M3.2.0", "EST5EDT,M13.2.0,M11.1.0",
+  "EST5EDT,J0,J5", "<EST5", "EST5:60",
+].all(|text| read_posix(text.to_utf8()) == Error(Malformed))

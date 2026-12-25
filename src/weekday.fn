@@ -1,0 +1,71 @@
+# A day of the week.
+#
+# Weekdays are ordered from `Monday` to `Sunday`, as in ISO 8601.
+
+export {Weekday.*}
+
+Weekday : [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday].(
+  # Every weekday, from `Monday` to `Sunday`.
+  all : List(Weekday)
+  all = [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+  expect Weekday.all.size() == 7
+
+  # Returns the weekday's ISO 8601 number, from 1 for `Monday` to 7 for
+  # `Sunday`.
+  number : Weekday -> Nat
+  number(Monday) -> 1
+  number(Tuesday) -> 2
+  number(Wednesday) -> 3
+  number(Thursday) -> 4
+  number(Friday) -> 5
+  number(Saturday) -> 6
+  number(Sunday) -> 7
+  expect Wednesday.number() == 3
+
+  # Returns the weekday with the given ISO 8601 number, or
+  # `Error(OutOfRange)` when it is not from 1 to 7.
+  from_number : Nat -> Result(Weekday, [OutOfRange])
+  from_number(number) -> (
+    number >= 1 else return Error(OutOfRange)
+    Weekday.all.get(number - 1).set_error(OutOfRange)
+  )
+  expect Weekday.from_number(3) == Ok(Wednesday)
+  expect Weekday.from_number(0) == Error(OutOfRange)
+
+  expect Weekday.from_number(8) == Error(OutOfRange)
+  expect Weekday.all.all(|weekday| Weekday.from_number(weekday.number()) == Ok(weekday))
+
+  # Returns the weekday's name in English.
+  name : Weekday -> Str
+  name(weekday) -> weekday.inspect()
+  expect Wednesday.name() == "Wednesday"
+
+  # Returns the first three letters of the weekday's name in English.
+  short_name : Weekday -> Str
+  short_name(Monday) -> "Mon"
+  short_name(Tuesday) -> "Tue"
+  short_name(Wednesday) -> "Wed"
+  short_name(Thursday) -> "Thu"
+  short_name(Friday) -> "Fri"
+  short_name(Saturday) -> "Sat"
+  short_name(Sunday) -> "Sun"
+  expect Wednesday.short_name() == "Wed"
+
+  expect Weekday.all.all(|weekday| weekday.name().starts_with(weekday.short_name()))
+
+  # Returns the number of days from the second weekday forward to the first,
+  # from 0 to 6.
+  days_since : (Weekday, Weekday) -> Nat
+  days_since(later, earlier) -> (later.number() + 7 - earlier.number()) % 7
+  expect Monday.days_since(Friday) == 3
+  expect Friday.days_since(Monday) == 4
+
+  # Compares two weekdays, the earlier in the ISO 8601 week first.
+  compare : (Weekday, Weekday) -> Order
+
+  # Feeds the weekday to the hasher, and returns the hasher.
+  hash_into : (Weekday, h) -> h where Hasher(h)
+
+  # Formats the weekday as Faun source writes it.
+  inspect : Weekday -> Str
+)

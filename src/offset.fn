@@ -1,0 +1,93 @@
+# How far a clock is ahead of UTC, in whole seconds.
+#
+# Clocks east of Greenwich are ahead, so New York's offset in winter is -5
+# hours. An offset is less than 26 hours either way.
+
+import text {read_byte, read_two_digits, write_two_digits}
+
+export {Offset, read_offset}
+
+Offset : [Offset(Int)].(
+  # The offset of UTC, zero.
+  utc : Offset
+  utc = Offset(Int.zero)
+
+  # Returns the offset of a number of seconds, or `Error(OutOfRange)` when it
+  # is 26 hours or more either way.
+  from_seconds : Int -> Result(Offset, [OutOfRange])
+  from_seconds(count) ->
+    if count.abs() < 93600 then Ok(Offset(count)) else Error(OutOfRange)
+  expect Offset.from_seconds(-18000).map(.to_text()) == Ok("-05:00")
+  expect Offset.from_seconds(93600) == Error(OutOfRange)
+
+  # Returns the offset of a number of hours, or `Error(OutOfRange)` when it
+  # is 26 or more either way.
+  from_hours : Int -> Result(Offset, [OutOfRange])
+  from_hours(count) -> from_seconds(count * 3600)
+  expect Offset.from_hours(-5) == Offset.from_seconds(-18000)
+
+  # Returns the offset in seconds, negative west of Greenwich.
+  seconds : Offset -> Int
+  seconds(Offset(count)) -> count
+  expect Offset.from_hours(2).map(.seconds()) == Ok(7200)
+
+  # Parses `Z`, or a sign with hours and minutes, such as `+05:30`.
+  #
+  # Accepts seconds after the minutes, which some zones had before 1972.
+  # Returns `Error(Malformed)` for other text.
+  from_str : Str -> Result(Offset, [Malformed])
+  from_str(text) -> (
+    (offset, rest) = read_offset(text.to_utf8())?
+    if rest.is_empty() then Ok(offset) else Error(Malformed)
+  )
+  expect Offset.from_str("+05:30") == Offset.from_seconds(19800)
+  expect Offset.from_str("Z") == Ok(Offset.utc)
+  expect Offset.from_str("+5") == Error(Malformed)
+
+  expect Offset.from_str("+24:00") == Error(Malformed)
+  expect Offset.from_str("+05:60") == Error(Malformed)
+
+  # Formats the offset as a sign with hours and minutes, and seconds only
+  # where there are some.
+  to_text : Offset -> Str
+  to_text(Offset(count)) -> (
+    size = count.abs()
+    sign = if count.is_negative() then "-" else "+"
+    hours = write_two_digits(size / 3600)
+    minutes = write_two_digits(size / 60 % 60)
+    seconds = if size % 60 == 0 then "" else ":".concat(write_two_digits(size % 60))
+    "${sign}${hours}:${minutes}${seconds}"
+  )
+  expect Offset.from_seconds(19800).map(.to_text()) == Ok("+05:30")
+  expect Offset.utc.to_text() == "+00:00"
+  expect Offset.from_seconds(-2670).map(.to_text()) == Ok("-00:44:30")
+
+  # Compares two offsets, the further west first.
+  compare : (Offset, Offset) -> Order
+
+  # Feeds the offset to the hasher, and returns the hasher.
+  hash_into : (Offset, h) -> h where Hasher(h)
+
+  # Formats the offset for debugging.
+  inspect : Offset -> Str
+)
+
+read_offset : List(U8) -> Result((Offset, List(U8)), [Malformed])
+read_offset(['Z' | 'z', *rest]) -> Ok((Offset.utc, rest))
+read_offset(['+', *rest]) -> read_clock(rest)
+read_offset(['-', *rest]) ->
+  read_clock(rest).map(|(Offset(count), after)| (Offset(-count), after))
+read_offset(_) -> Error(Malformed)
+
+read_clock : List(U8) -> Result((Offset, List(U8)), [Malformed])
+read_clock(bytes) -> (
+  (hours, bytes) = read_two_digits(bytes)?
+  bytes = read_byte(bytes, ':')?
+  (minutes, bytes) = read_two_digits(bytes)?
+  (seconds, bytes) = bytes is (
+    [':', *rest] then read_two_digits(rest)?
+    _ then (0, bytes)
+  )
+  hours < 24 & minutes < 60 & seconds < 60 else return Error(Malformed)
+  Ok((Offset(Int.of_nat(hours * 3600 + minutes * 60 + seconds)), bytes))
+)

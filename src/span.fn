@@ -1,0 +1,185 @@
+# A length of time in calendar units and exact time together, such as a
+# month and 12 hours.
+#
+# Its `period` is added to a date and its `duration` to a clock, in that
+# order. A day in the period is not 24 hours in the duration, since a day
+# may be longer or shorter where clocks change.
+
+import faun {Duration}
+import period {Period}
+import text {read_decimals, write_decimals}
+
+export {Span}
+
+Span : [Span({period: Period, duration: Duration})].(
+  # The span of no time.
+  zero : Span
+  zero = Span({period: Period.zero, duration: Duration.zero})
+
+  # Returns the span of a period and a duration.
+  new : (Period, Duration) -> Span
+  new(period, duration) -> Span({period, duration})
+  expect Span.new(Period.of_days(1), Duration.of_seconds(60)).to_iso8601() == "P1DT1M"
+
+  # Returns the calendar units.
+  period : Span -> Period
+  period(Span(span)) -> span.period
+  expect Span.from_iso8601("P1DT12H").map(.period()) == Ok(Period.of_days(1))
+
+  # Returns the exact time.
+  duration : Span -> Duration
+  duration(Span(span)) -> span.duration
+  expect Span.from_iso8601("P1DT12H").map(.duration()) == Ok(Duration.of_seconds(43200))
+
+  # Parses an ISO 8601 duration.
+  #
+  # The units are years, months, weeks and days, then hours, minutes and
+  # seconds after a `T`. The smallest unit of time may have up to nine
+  # decimals. A `-` or `+` may precede the whole span or any number. Returns
+  # `Error(Malformed)` for other text.
+  from_iso8601 : Str -> Result(Span, [Malformed])
+  from_iso8601(text) -> text.to_utf8() is (
+    ['-', *rest] then read_span(rest).map(.neg())
+    ['+', *rest] then read_span(rest)
+    bytes then read_span(bytes)
+  )
+  expect Span.from_iso8601("P1Y2M3D")
+    == Ok(Span.new(Period.of_months(14) + Period.of_days(3), Duration.zero))
+  expect Span.from_iso8601("PT1.5H")
+    == Ok(Span.new(Period.zero, Duration.of_seconds(5400)))
+  expect Span.from_iso8601("P1.5D") == Error(Malformed)
+
+  # Formats the span as an ISO 8601 duration.
+  #
+  # Weeks are written as days. A `-` precedes the whole span when no part of
+  # it is positive, and otherwise each negative number.
+  to_iso8601 : Span -> Str
+  to_iso8601(span is Span({period, duration})) -> (
+    counts = [period.months(), period.days(), duration.to_nanoseconds()]
+    if counts.all(|count| count == 0) return "PT0S"
+    if counts.all(|count| count <= 0) return "-".concat(span.neg().to_iso8601())
+    date = write_unit(period.months(), 12, "Y")
+      .concat(write_unit(remainder(period.months(), 12), 1, "M"))
+      .concat(write_unit(period.days(), 1, "D"))
+    time = write_time(duration.to_nanoseconds())
+    if time.is_empty() then "P${date}" else "P${date}T${time}"
+  )
+  expect Span.new(Period.of_months(14), Duration.of_milliseconds(1500)).to_iso8601()
+    == "P1Y2MT1.5S"
+  expect Span.new(Period.of_days(-10), Duration.zero).to_iso8601() == "-P10D"
+  expect Span.new(Period.of_days(1), Duration.of_seconds(-60)).to_iso8601() == "P1DT-1M"
+
+  expect Span.zero.to_iso8601() == "PT0S"
+
+  # Negates the period and the duration.
+  neg : Span -> Span
+  neg(Span({period, duration})) -> Span({period: -period, duration: -duration})
+
+  # Returns whether two spans have equal periods and equal durations.
+  equals : (Span, Span) -> Bool
+  equals(Span(a), Span(b)) -> a.period == b.period & a.duration == b.duration
+  expect Span.from_iso8601("P1D") != Span.from_iso8601("PT24H")
+  expect Span.from_iso8601("PT60M") == Span.from_iso8601("PT1H")
+
+  # Feeds the span to the hasher, and returns the hasher.
+  hash_into : (Span, h) -> h where Hasher(h)
+)
+
+# What is left of `count` after whole units of `size`, with its sign.
+remainder : (Int, Int) -> Int
+remainder(count, size) ->
+  if count.is_negative() then -(-count % size) else count % size
+
+write_unit : (Int, Int, Str) -> Str
+write_unit(count, size, designator) -> (
+  whole = (count - remainder(count, size)) / size
+  if whole == 0 then "" else "${whole}${designator}"
+)
+
+write_time : Int -> Str
+write_time(nanoseconds) -> (
+  within_minute = remainder(nanoseconds, 60000000000)
+  seconds = within_minute.abs()
+  sign = if within_minute.is_negative() then "-" else ""
+  decimals = write_decimals(seconds % 1000000000)
+  write_unit(nanoseconds, 3600000000000, "H")
+    .concat(write_unit(remainder(nanoseconds, 3600000000000), 60000000000, "M"))
+    .concat(if seconds == 0 then "" else "${sign}${seconds / 1000000000}${decimals}S")
+)
+
+Unit = [Months(Int), Days(Int), Nanoseconds(Int)]
+
+date_units : List((U8, Unit))
+date_units = [('Y', Months(12)), ('M', Months(1)), ('W', Days(7)), ('D', Days(1))]
+
+time_units : List((U8, Unit))
+time_units = [
+  ('H', Nanoseconds(3600000000000)),
+  ('M', Nanoseconds(60000000000)),
+  ('S', Nanoseconds(1000000000)),
+]
+
+read_span : List(U8) -> Result(Span, [Malformed])
+read_span(['P', 'T', *time]) if !time.is_empty() then read_units(time, time_units, Span.zero)
+read_span(['P', *rest]) -> (
+  date = rest.keep_while(|byte| byte != 'T')
+  !date.is_empty() else return Error(Malformed)
+  span = read_units(date, date_units, Span.zero)?
+  rest.drop(date.size()) is (
+    [] then Ok(span)
+    ['T'] then Error(Malformed)
+    [_, *time] then read_units(time, time_units, span)
+  )
+)
+read_span(_) -> Error(Malformed)
+
+# Adds each number and its unit to `span`. The units must come in order.
+read_units : (List(U8), List((U8, Unit)), Span) -> Result(Span, [Malformed])
+read_units([], _, span) -> Ok(span)
+read_units(bytes, units, Span(span)) -> (
+  (sign, bytes) = bytes is (
+    ['-', *rest] then (-1, rest)
+    ['+', *rest] then (1, rest)
+    _ then (1, bytes)
+  )
+  digits = bytes.keep_while(.is_ascii_digit())
+  whole = sign * Int.of_nat(Nat.from_utf8(digits)?)
+  bytes.drop(digits.size()) is (
+    ['.' | ',', *rest] then (
+      (billionths, after) = read_decimals(rest)?
+      after is [designator] else return Error(Malformed)
+      units.find(|(letter, _)| letter == designator) is Ok((_, Nanoseconds(size)))
+        else return Error(Malformed)
+      part = sign * Int.of_nat(billionths) * (size / 1000000000)
+      Ok(Span({
+        period: span.period,
+        duration: span.duration + Duration.of_nanoseconds(whole * size + part),
+      }))
+    )
+    [designator, *rest] then (
+      units.drop_while(|(letter, _)| letter != designator) is [(_, unit), *smaller]
+        else return Error(Malformed)
+      read_units(rest, smaller, unit is (
+        Months(size) then
+          Span({period: span.period + Period.of_months(whole * size), *span})
+        Days(size) then Span({period: span.period + Period.of_days(whole * size), *span})
+        Nanoseconds(size) then Span({
+          duration: span.duration + Duration.of_nanoseconds(whole * size), *span
+        })
+      ))
+    )
+    [] then Error(Malformed)
+  )
+)
+
+expect ["P2W", "PT0.000000001S", "P1Y1M1DT1H1M1.1S", "-P1DT1H", "+PT5M"].all(|text|
+  Span.from_iso8601(text).is_ok()
+)
+expect [
+  "", "P", "PT", "P1", "1D", "P1DT", "P1D2M", "PT1S2M", "P1H", "PT1D", "PT1.5H2M",
+  "PT.5S", "PT1.S", "P--1D", "--P1D", "p1d", "P1D ",
+].all(|text| Span.from_iso8601(text) == Error(Malformed))
+expect ["P1Y2M3DT4H5M6.789S", "-PT0.5S", "P1M-1D", "PT-1H", "P1DT-0.25S"].all(|text| (
+  written = Span.from_iso8601(text).map(.to_iso8601())
+  written == Ok(if text == "PT-1H" then "-PT1H" else text)
+))

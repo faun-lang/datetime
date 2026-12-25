@@ -1,0 +1,19 @@
+# Runs the library's expectations and its examples', and compares the library
+# with Rust's Jiff in every time zone, on every pull request and on main.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/faun
+      - run: faun test src/datetime.fn
+      - run: for example in examples/*.fn; do faun test "$example"; done
+      - run: faun docs src/datetime.fn -o site --deny-warnings
+      - run: python3 tests/check.py

@@ -1,0 +1,27 @@
+# Decodes the text that a zone's file is kept as in `zones`.
+
+export {from_base64}
+
+# Any byte that is not a base64 digit counts as 0, and `=` as no byte.
+from_base64 : Str -> List(U8)
+from_base64(text) -> (
+  bytes = text.to_utf8()
+  padding = bytes.count(|byte| byte == '=')
+  decoded = bytes.blocks(4).complete.flat_map(|digits| (
+    value = digits.fold(0, |value, digit| value * 64 + digit_value(digit))
+    [U8.wrap(value / 65536), U8.wrap(value / 256), U8.wrap(value)]
+  ))
+  decoded.keep(decoded.size() - padding)
+)
+expect from_base64("AP9U") == [0, 255, 84]
+expect from_base64("Zm9vYg==") == "foob".to_utf8()
+
+digit_value : U8 -> Nat
+digit_value(digit) -> digit is (
+  'A'..'Z' then digit.to_nat() - 65
+  'a'..'z' then digit.to_nat() - 71
+  '0'..'9' then digit.to_nat() + 4
+  '+' then 62
+  '/' then 63
+  _ then 0
+)

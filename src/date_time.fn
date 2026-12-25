@@ -1,0 +1,222 @@
+# A date and a time of day, such as 19 June 2024 at 15:30, with no time zone.
+#
+# This is what a calendar and a clock on a wall show. It is no moment until a
+# time zone says whose clock it is, as `ZonedDateTime.of_datetime` does. An
+# hour added here is an hour on that clock, even where a zone's clocks
+# change.
+
+import date {Date, read_date}
+import faun {Duration}
+import pattern {format_fields, parse_fields, parse_date, parse_time}
+import period {Period}
+import span {Span}
+import time {Time, read_time}
+
+export {
+  DateTime,
+  read_date_time,
+  local_nanoseconds,
+  of_local_nanoseconds,
+}
+
+DateTime : [DateTime(Date, Time)].(
+  # Returns the date at a time.
+  new : (Date, Time) -> DateTime
+  new(date, time) -> DateTime(date, time)
+  expect DateTime.new(Date.of_unix_days(0), Time.midnight).to_iso8601()
+    == "1970-01-01T00:00:00"
+
+  # Returns the date and time, or `Error(OutOfRange)` when there is no such
+  # date or no clock shows the time.
+  from_parts : {
+    date: {year: Int, month: Nat, day: Nat},
+    time: {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat},
+  } -> Result(DateTime, [OutOfRange])
+  from_parts({date, time}) ->
+    Ok(DateTime(Date.from_parts(date)?, Time.from_parts(time)?))
+  expect DateTime.from_parts({
+    date: {year: 2024, month: 6, day: 19},
+    time: {hour: 15, minute: 30, second: 0, nanosecond: 0},
+  }).map(.to_iso8601()) == Ok("2024-06-19T15:30:00")
+
+  # Returns the parts of the date and of the time.
+  to_parts : DateTime -> {
+    date: {year: Int, month: Nat, day: Nat},
+    time: {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat},
+  }
+  to_parts(DateTime(date, time)) -> {date: date.to_parts(), time: time.to_parts()}
+  expect DateTime.from_iso8601("2024-06-19T15:30").map(.to_parts().date.day) == Ok(19)
+
+  # Returns the date.
+  date : DateTime -> Date
+  date(DateTime(date, _)) -> date
+  expect DateTime.from_iso8601("2024-06-19T15:30").map(.date())
+    == Date.from_iso8601("2024-06-19")
+
+  # Returns the time of day.
+  time : DateTime -> Time
+  time(DateTime(_, time)) -> time
+  expect DateTime.from_iso8601("2024-06-19T15:30").map(.time())
+    == Time.from_iso8601("15:30")
+
+  # Returns the date and time shifted by the given duration, with 24 hours
+  # to every day.
+  shift : (DateTime, Duration) -> DateTime
+  shift(datetime, duration) ->
+    of_local_nanoseconds(local_nanoseconds(datetime) + duration.to_nanoseconds())
+  expect DateTime.from_iso8601("2024-06-19T23:30")
+    .map(.shift(Duration.of_seconds(3600)))
+    == DateTime.from_iso8601("2024-06-20T00:30")
+
+  # Returns the date shifted by the given period, at the same time.
+  #
+  # The date moves as in `Date.shift`.
+  shift_date : (DateTime, Period) -> DateTime
+  shift_date(DateTime(date, time), period) -> DateTime(date.shift(period), time)
+  expect DateTime.from_iso8601("2024-01-31T09:00")
+    .map(.shift_date(Period.of_months(1)))
+    == DateTime.from_iso8601("2024-02-29T09:00")
+
+  # Returns the signed duration from the second date and time to the first,
+  # with 24 hours to every day.
+  since : (DateTime, DateTime) -> Duration
+  since(later, earlier) ->
+    Duration.of_nanoseconds(local_nanoseconds(later) - local_nanoseconds(earlier))
+  expect DateTime.from_iso8601("2024-06-20T01:00")
+    .map2(DateTime.from_iso8601("2024-06-19T23:00"), DateTime.since)
+    == Ok(Duration.of_seconds(7200))
+
+  # Returns the span from the second date and time to the first, in whole
+  # months, then whole days, then the time left.
+  #
+  # Shifting the second by the span's period and then its duration gives the
+  # first.
+  span_since : (DateTime, DateTime) -> Span
+  span_since(later, earlier) -> (
+    # The time of day may pass `later` on its own date.
+    over = if later > earlier & later.time() < earlier.time() then 1
+      if later < earlier & later.time() > earlier.time() then -1
+      else 0
+    reached = later.date().shift(Period.of_days(-over))
+    period = reached.period_since(earlier.date())
+    Span.new(period, later.since(earlier.shift_date(period)))
+  )
+  expect DateTime.from_iso8601("2024-06-20T01:00")
+    .map2(DateTime.from_iso8601("2024-05-19T23:00"), DateTime.span_since)
+    .map(.to_iso8601())
+    == Ok("P1MT2H")
+
+  # Returns the last multiple of the given step since midnight that is not
+  # after the time.
+  #
+  # Returns `Error(InvalidStep)` unless whole steps fill a day of 24 hours.
+  truncate : (DateTime, Duration) -> Result(DateTime, [InvalidStep])
+  truncate(datetime, step) -> (
+    size = step.to_nanoseconds()
+    size > 0 & 86400000000000 % size == 0 else return Error(InvalidStep)
+    count = local_nanoseconds(datetime)
+    Ok(of_local_nanoseconds(count - count % size))
+  )
+  expect DateTime.from_iso8601("2024-06-19T15:44:59")
+    .try_map(|at| at.truncate(Duration.of_seconds(900)).set_error(Malformed))
+    == DateTime.from_iso8601("2024-06-19T15:30")
+  expect DateTime.new(Date.of_unix_days(0), Time.midnight)
+    .truncate(Duration.of_seconds(7))
+    == Error(InvalidStep)
+
+  # Parses a date and a time with a `T` or a space between them.
+  #
+  # Each is as `Date.from_iso8601` and `Time.from_iso8601` accept it. Returns
+  # `Error(Malformed)` for other text, such as one with an offset from UTC.
+  from_iso8601 : Str -> Result(DateTime, [Malformed])
+  from_iso8601(text) -> (
+    (datetime, rest) = read_date_time(text.to_utf8())?
+    if rest.is_empty() then Ok(datetime) else Error(Malformed)
+  )
+  expect DateTime.from_iso8601("2024-06-19 15:30").map(.to_iso8601())
+    == Ok("2024-06-19T15:30:00")
+  expect DateTime.from_iso8601("2024-06-19T15:30Z") == Error(Malformed)
+
+  expect ["2024-06-19", "2024-06-19T", "2024-06-19_15:30", "2024-06-19T24:00"].all(|text|
+    DateTime.from_iso8601(text) == Error(Malformed)
+  )
+
+  # Formats the date and time with a `T` between them.
+  to_iso8601 : DateTime -> Str
+  to_iso8601(DateTime(date, time)) -> "${date.to_iso8601()}T${time.to_iso8601()}"
+  expect DateTime.from_iso8601("2024-06-19 15:30:00.5").map(.to_iso8601())
+    == Ok("2024-06-19T15:30:00.5")
+
+  # Formats the date and time by a pattern such as `%-d %b %Y, %H:%M`.
+  #
+  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
+  # needs a time zone.
+  format : (DateTime, Str) -> Result(Str, [UnsupportedDirective(Str)])
+  format(datetime, pattern) -> (
+    {date, time} = datetime.to_parts()
+    format_fields({date: Known(date), time: Known(time), zone: Unknown}, pattern)
+  )
+  expect DateTime.new(Date.of_unix_days(0), Time.midnight).format("%-d %b %Y, %H:%M")
+    == Ok("1 Jan 1970, 00:00")
+  expect DateTime.new(Date.of_unix_days(0), Time.midnight).format("%z")
+    == Error(UnsupportedDirective("%z"))
+
+  # Parses a date and time by a pattern such as `%d/%m/%Y %H:%M`.
+  #
+  # Returns `Error(Malformed)` when the text does not fit the pattern or is no
+  # date and time, and `Error(IncompletePattern)` when the pattern leaves out
+  # part of a date or the hour. An offset in the text is checked and left
+  # out.
+  parse : (Str, Str) ->
+    Result(DateTime, [Malformed, UnsupportedDirective(Str), IncompletePattern])
+  parse(text, pattern) -> (
+    numbers = parse_fields(text, pattern)?
+    parts = {date: parse_date(numbers)?, time: parse_time(numbers)?}
+    DateTime.from_parts(parts).set_error(Malformed)
+  )
+  expect DateTime.parse("19/06/2024 15:30", "%d/%m/%Y %H:%M").map(.to_iso8601())
+    == Ok("2024-06-19T15:30:00")
+
+  # Compares two dates and times, the earlier first.
+  compare : (DateTime, DateTime) -> Order
+
+  # Feeds the date and time to the hasher, and returns the hasher.
+  hash_into : (DateTime, h) -> h where Hasher(h)
+
+  # Formats the date and time for debugging.
+  inspect : DateTime -> Str
+)
+
+read_date_time : List(U8) -> Result((DateTime, List(U8)), [Malformed])
+read_date_time(bytes) -> (
+  (date, bytes) = read_date(bytes)?
+  bytes is ['T' | 't' | ' ', *clock] else return Error(Malformed)
+  (time, rest) = read_time(clock)?
+  Ok((DateTime(date, time), rest))
+)
+
+# Nanoseconds from 1970-01-01T00:00:00 on the same clock.
+local_nanoseconds : DateTime -> Int
+local_nanoseconds(DateTime(date, time)) ->
+  date.to_unix_days() * 86400000000000 + time.since(Time.midnight).to_nanoseconds()
+
+of_local_nanoseconds : Int -> DateTime
+of_local_nanoseconds(count) -> DateTime(
+  Date.of_unix_days(count / 86400000000000),
+  Time.midnight.shift(Duration.of_nanoseconds(count % 86400000000000)),
+)
+
+spans : List(DateTime)
+spans = [
+  "2024-01-31T12:00", "2024-02-29T06:00", "2024-02-29T18:00", "2024-03-01T12:00",
+  "2025-01-30T23:59:59.999999999", "1969-12-31T00:00", "2024-01-31T12:00:01",
+].try_map(DateTime.from_iso8601).ok_or([])
+
+expect spans.size() == 7
+expect spans.all(|later| spans.all(|earlier| (
+  span = later.span_since(earlier)
+  signs = [span.period().months(), span.period().days(), span.duration().to_nanoseconds()]
+  earlier.shift_date(span.period()).shift(span.duration()) == later
+    & (signs.all(|count| count >= 0) | signs.all(|count| count <= 0))
+)))
