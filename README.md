@@ -78,16 +78,16 @@ its clocks.
 The time this library takes as a multiple of the time that
 [jiff](https://docs.rs/jiff) takes, so below 1 is faster. The
 [benchmarks](https://github.com/faun-lang/benchmarks) repository has the
-programs, in `libraries/datetime`.
+programs, in `libraries/datetime`. Rust is built with link-time optimization.
 
 | Work                                                  | Time |
 | ----------------------------------------------------- | ---: |
-| Add a month to a date, and find its week and weekday  | 1.1x |
-| Write a moment by a pattern                           | 2.0x |
-| Move an RFC 3339 time from UTC to New York            | 2.1x |
-| Find the moment when New York's clocks show a time    | 2.7x |
+| Add a month to a date, and find its week and weekday  | 1.3x |
+| Write a moment by a pattern                           | 2.1x |
+| Move an RFC 3339 time from UTC to New York            | 2.8x |
+| Find the moment when New York's clocks show a time    | 2.8x |
 | Parse a server log's time by a pattern                | 2.8x |
-| Months, days and hours between two moments in a zone  | 3.0x |
+| Months, days and hours between two moments in a zone  | 3.6x |
 
 It takes about a sixth of the memory.
 
