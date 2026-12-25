@@ -1,9 +1,9 @@
 # A date and a time of day, such as 19 June 2024 at 15:30, with no time zone.
 #
-# This is what a calendar and a clock on a wall show. It is no moment until a
-# time zone says whose clock it is, as `ZonedDateTime.of_date_time` does. An
-# hour added here is an hour on that clock, even where a zone's clocks
-# change.
+# A `DateTime` is the reading of a calendar and a clock on a wall. To find the
+# moment when they show it, pass it to `ZonedDateTime.of_date_time` with a time
+# zone. Adding an hour always moves the reading by an hour, because a `DateTime`
+# does not account for clock changes.
 
 import date {Date, read_date, write_date}
 import faun {Duration}
@@ -28,8 +28,8 @@ DateTime : [DateTime(Date, Time)].(
   expect DateTime.new(Date.of_unix_days(0), Time.midnight).to_iso8601()
     == "1970-01-01T00:00:00"
 
-  # Returns the date and time, or `Error(OutOfRange)` when there is no such
-  # date or no clock shows the time.
+  # Returns the date and time, or `Error(OutOfRange)` when there is no such date
+  # or time.
   from_parts : {
     date: {year: Int, month: Nat, day: Nat},
     time: {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat},
@@ -61,8 +61,8 @@ DateTime : [DateTime(Date, Time)].(
   expect DateTime.from_iso8601("2024-06-19T15:30").map(.time())
     == Time.from_iso8601("15:30")
 
-  # Returns the date and time shifted by the given duration, with 24 hours
-  # to every day.
+  # Returns the date and time shifted by the given duration, counting every day
+  # as 24 hours.
   shift : (DateTime, Duration) -> DateTime
   shift(date_time, duration) ->
     of_local_nanoseconds(local_nanoseconds(date_time) + duration.to_nanoseconds())
@@ -79,7 +79,7 @@ DateTime : [DateTime(Date, Time)].(
     == DateTime.from_iso8601("2024-02-29T09:00")
 
   # Returns the signed duration from the second date and time to the first,
-  # with 24 hours to every day.
+  # counting every day as 24 hours.
   since : (DateTime, DateTime) -> Duration
   since(later, earlier) ->
     Duration.of_nanoseconds(local_nanoseconds(later) - local_nanoseconds(earlier))
@@ -94,7 +94,7 @@ DateTime : [DateTime(Date, Time)].(
   # first.
   span_since : (DateTime, DateTime) -> Span
   span_since(later, earlier) -> (
-    # The time of day may pass `later` on its own date.
+    # The time of day in `earlier` may be past `later` on the date of `later`.
     over =
       if later > earlier & later.time() < earlier.time() then 1
       if later < earlier & later.time() > earlier.time() then -1
@@ -111,7 +111,7 @@ DateTime : [DateTime(Date, Time)].(
   # Returns the last multiple of the given step since midnight that is not
   # after the time.
   #
-  # Returns `Error(InvalidStep)` unless whole steps fill a day of 24 hours.
+  # Returns `Error(InvalidStep)` unless 24 hours is a whole number of steps.
   truncate : (DateTime, Duration) -> Result(DateTime, [InvalidStep])
   truncate(date_time, step) -> (
     size = step.to_nanoseconds()
@@ -128,8 +128,9 @@ DateTime : [DateTime(Date, Time)].(
 
   # Parses a date and a time with a `T` or a space between them.
   #
-  # Each is as `Date.from_iso8601` and `Time.from_iso8601` accept it. Returns
-  # `Error(Malformed)` for other text, such as one with an offset from UTC.
+  # Accepts the date as `Date.from_iso8601` does and the time as
+  # `Time.from_iso8601` does. Returns `Error(Malformed)` for other text, such as
+  # one with an offset from UTC.
   from_iso8601 : Str -> Result(DateTime, [Malformed])
   from_iso8601(text) -> (
     (date_time, rest) = read_date_time(text.to_utf8())?
@@ -151,9 +152,9 @@ DateTime : [DateTime(Date, Time)].(
 
   # Formats the date and time by a pattern such as `%-d %b %Y, %H:%M`.
   #
-  # The module `datetime` lists the directives.
-  # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
-  # needs a time zone.
+  # The module `datetime` lists the directives. Returns
+  # `Error(UnsupportedDirective(name))` for a directive that is unknown or needs
+  # a time zone.
   format : (DateTime, Str) -> Result(Str, [UnsupportedDirective(Str)])
   format(date_time, pattern) -> (
     {date, time} = date_time.to_parts()
@@ -166,10 +167,10 @@ DateTime : [DateTime(Date, Time)].(
 
   # Parses a date and time by a pattern such as `%d/%m/%Y %H:%M`.
   #
-  # Returns `Error(Malformed)` when the text does not fit the pattern or is no
-  # date and time, and `Error(IncompletePattern)` when the pattern leaves out
-  # part of a date or the hour. An offset in the text is checked and left
-  # out.
+  # Returns `Error(Malformed)` when the text does not fit the pattern or is not
+  # a date and time, and `Error(IncompletePattern)` when the pattern leaves out
+  # part of a date or the hour. An offset in the text is checked and then
+  # ignored.
   parse : (Str, Str) ->
     Result(DateTime, [Malformed, UnsupportedDirective(Str), IncompletePattern])
   parse(text, pattern) -> (
@@ -186,7 +187,7 @@ DateTime : [DateTime(Date, Time)].(
   # Feeds the date and time to the hasher, and returns the hasher.
   hash_into : (DateTime, h) -> h where Hasher(h)
 
-  # Returns the date and time as Faun source writes it.
+  # Returns the date and time as it is written in Faun source.
   inspect : DateTime -> Str
 )
 

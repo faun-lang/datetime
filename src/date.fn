@@ -2,8 +2,8 @@
 # time zone.
 #
 # Dates follow the Gregorian calendar, extended to the years before it was
-# adopted, as ISO 8601 does. Year 0 is 1 BCE. Every year is a date's, so
-# moving a date never fails.
+# adopted, as ISO 8601 does. Year 0 is 1 BCE. There is no first or last year, so
+# shifting a date never fails.
 
 import calendar {
   is_leap_year,
@@ -156,9 +156,9 @@ Date : [Date(Int, Nat, Nat)].(
   # Returns the date shifted by the months of the given period, and then by
   # its days.
   #
-  # A day that the new month does not have becomes the month's last. To
-  # repeat a date every month, shift the first one by 1 month, by 2 and so
-  # on, since shifting each result again keeps the shorter day.
+  # When the new month does not have the day, its last day is used. To repeat a
+  # date every month, shift the first one by 1 month, by 2 and so on, since
+  # shifting each result again keeps the shorter day.
   shift : (Date, Period) -> Date
   shift(date is Date(year, month, day), period) -> (
     if period.months() == 0 return
@@ -226,9 +226,9 @@ Date : [Date(Int, Nat, Nat)].(
 
   # Formats the date by a pattern such as `%A, %-d %B %Y`.
   #
-  # The module `datetime` lists the directives.
-  # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
-  # asks for more than a date.
+  # The module `datetime` lists the directives. Returns
+  # `Error(UnsupportedDirective(name))` for a directive that is unknown or needs
+  # more than a date.
   format : (Date, Str) -> Result(Str, [UnsupportedDirective(Str)])
   format(date, pattern) ->
     format_fields({date: Known(date.to_parts()), time: Unknown, zone: Unknown}, pattern)
@@ -237,9 +237,9 @@ Date : [Date(Int, Nat, Nat)].(
 
   # Parses a date by a pattern such as `%d/%m/%Y`.
   #
-  # Returns `Error(Malformed)` when the text does not fit the pattern or is no
-  # date, and `Error(IncompletePattern)` when the pattern leaves out part of a
-  # date. A time in the text is checked and left out.
+  # Returns `Error(Malformed)` when the text does not fit the pattern or is not
+  # a date, and `Error(IncompletePattern)` when the pattern leaves out part of a
+  # date. A time in the text is checked and then ignored.
   parse : (Str, Str) ->
     Result(Date, [Malformed, UnsupportedDirective(Str), IncompletePattern])
   parse(text, pattern) -> (
@@ -255,7 +255,7 @@ Date : [Date(Int, Nat, Nat)].(
   # Feeds the date to the hasher, and returns the hasher.
   hash_into : (Date, h) -> h where Hasher(h)
 
-  # Returns the date as Faun source writes it.
+  # Returns the date as it is written in Faun source.
   inspect : Date -> Str
 )
 

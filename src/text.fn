@@ -32,7 +32,7 @@ read_four_digits(bytes) -> (
   Ok((high * 100 + low, bytes))
 )
 
-# One digit up to `most`, as many as there are.
+# Reads as many digits as there are, from one up to `most`.
 read_digits : (List(U8), Nat) -> Result((Nat, List(U8)), [Malformed])
 read_digits(bytes, most) -> (
   (value, rest) = read_more_digits(bytes, most, 0)
@@ -41,7 +41,7 @@ read_digits(bytes, most) -> (
 expect read_digits("123".to_utf8(), 2) == Ok((12, ['3']))
 expect read_digits("".to_utf8(), 2) == Error(Malformed)
 
-# Up to `most` digits that go on after the digits of `value`.
+# Reads up to `most` more digits, and appends them to the digits of `value`.
 read_more_digits : (List(U8), Nat, Nat) -> (Nat, List(U8))
 read_more_digits([byte, *rest], most, value) if most > 0 & byte.is_ascii_digit() then
   read_more_digits(rest, most - 1, value * 10 + byte.to_nat() - 48)
@@ -51,7 +51,7 @@ read_byte : (List(U8), U8) -> Result(List(U8), [Malformed])
 read_byte([byte, *rest], wanted) if byte == wanted then Ok(rest)
 read_byte(_, _) -> Error(Malformed)
 
-# One to nine digits after a decimal point, as billionths.
+# Reads one to nine digits after a decimal point, as billionths.
 read_decimals : List(U8) -> Result((Nat, List(U8)), [Malformed])
 read_decimals(bytes) -> (
   digits = bytes.keep_while(.is_ascii_digit())
@@ -87,7 +87,7 @@ write_padded(out, value, width) -> (
 expect write_padded([], -5, 4) == "-0005".to_utf8()
 expect write_padded([], 12345, 4) == "12345".to_utf8()
 
-# The decimals of a second with the `.` before them, or nothing for none.
+# Writes a `.` and the decimals of a second, or nothing for a whole second.
 write_decimals : (List(U8), Nat) -> List(U8)
 write_decimals(out, 0) -> out
 write_decimals(out, nanoseconds) ->

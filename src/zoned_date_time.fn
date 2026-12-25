@@ -1,12 +1,12 @@
 # A moment and the time zone it is read in, such as 15:30 in New York on 19
 # June 2024.
 #
-# Two are equal, and are ordered, by their moments alone, so 15:30 in New
-# York equals 21:30 in Paris on that day.
+# Two values are compared only by their moments, so 15:30 in New York equals
+# 21:30 in Paris on that day.
 #
-# Shifting by a `Duration` is exact, and an hour is always an hour. Shifting
-# the date by a `Period` keeps the time that clocks show, so a day may be 23
-# or 25 hours long.
+# Shifting by a `Duration` is exact, so an hour is always 60 minutes. Shifting
+# the date by a `Period` keeps the time that clocks show, so a day may be 23 or
+# 25 hours long.
 
 import date {Date}
 import date_time {DateTime, read_date_time, write_date_time, of_local_nanoseconds}
@@ -48,9 +48,10 @@ ZonedDateTime : [Zoned({
   # Returns the moment when clocks in the given time zone show a date and
   # time.
   #
-  # When clocks show it twice, this is the first. When clocks skip it, this
-  # is as long after the change as the time is after the last one that they
-  # showed. Use `TimeZone.occurrences` to choose otherwise.
+  # When clocks show it twice, this is the first of the two moments. When clocks
+  # skip it, the result is moved forward by the length of the gap, so where
+  # 02:00 is followed by 03:00, 02:30 becomes 03:30. Use `TimeZone.occurrences`
+  # to choose otherwise.
   of_date_time : (DateTime, TimeZone) -> ZonedDateTime
   of_date_time(date_time, time_zone) -> offsets_at(time_zone, date_time) is (
     Once(offset) | Twice(offset, _) then
@@ -69,7 +70,7 @@ ZonedDateTime : [Zoned({
 
   # Returns the first moment of a date in the given time zone.
   #
-  # This is midnight, or when clocks skip it, the moment that they do.
+  # This is midnight, or the moment of the change when clocks skip midnight.
   start_of_day : (Date, TimeZone) -> ZonedDateTime
   start_of_day(date, time_zone) ->
     first_at_or_after(DateTime.new(date, Time.midnight), time_zone)
@@ -97,9 +98,9 @@ ZonedDateTime : [Zoned({
 
   # Returns the parts of the date and of the time, and the offset from UTC.
   #
-  # An offset that is not in whole minutes, as many were before 1972, is
-  # rounded to the nearest, and the parts are what a clock at that offset
-  # shows.
+  # An offset that is not in whole minutes, as many were before 1972, is rounded
+  # to the nearest minute. The date and time are then those at the rounded
+  # offset.
   to_parts : ZonedDateTime -> {
     date: {year: Int, month: Nat, day: Nat},
     time: {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat},
@@ -163,8 +164,8 @@ ZonedDateTime : [Zoned({
   # Returns the date shifted by the given period, at the same time on the
   # zone's clocks.
   #
-  # The date moves as in `Date.shift`. When clocks then show the time twice
-  # or skip it, the moment is as in `of_date_time`.
+  # The date moves as in `Date.shift`. When clocks then show the time twice or
+  # skip it, the moment is chosen as in `of_date_time`.
   shift_date : (ZonedDateTime, Period) -> ZonedDateTime
   shift_date(unmoved is Zoned({time_zone, date_time, *}), period) -> (
     if period == Period.zero return unmoved
@@ -192,8 +193,8 @@ ZonedDateTime : [Zoned({
   # and then the moment by its duration gives the first.
   span_since : (ZonedDateTime, ZonedDateTime) -> Span
   span_since(later, earlier) -> (
-    # Where clocks change at midnight, a day more than the dates are apart can
-    # fit.
+    # Where clocks change at midnight, the span can have one day more than the
+    # difference between the dates.
     day = Period.of_days(if later < earlier then -1 else 1)
     date = later.with_time_zone(earlier.time_zone()).date()
     span_to(later, earlier, date.shift(day))
@@ -210,9 +211,9 @@ ZonedDateTime : [Zoned({
   # Returns the last moment, at or before this one, when clocks in the zone
   # show a multiple of the given step since midnight.
   #
-  # Where clocks change, this may instead be the moment of the change. A step
-  # of 24 hours gives the start of the day. Returns `Error(InvalidStep)`
-  # unless whole steps fill a day of 24 hours.
+  # Where clocks change, this may instead be the moment of the change. A step of
+  # 24 hours gives the start of the day. Returns `Error(InvalidStep)` unless 24
+  # hours is a whole number of steps.
   truncate : (ZonedDateTime, Duration) -> Result(ZonedDateTime, [InvalidStep])
   truncate(Zoned({time_zone, offset, date_time, *}), step) -> (
     truncated = date_time.truncate(step)?
@@ -227,10 +228,10 @@ ZonedDateTime : [Zoned({
     .map(.to_rfc3339())
     == Ok("1970-01-01T00:01:00+00:00")
 
-  # Parses a date and time with an offset from UTC, as RFC 3339 writes it.
+  # Parses a date and time with an offset from UTC, in the format of RFC 3339.
   #
-  # The time zone is fixed at the offset. Accepts a space for the `T` and a
-  # time without seconds. Returns `Error(Malformed)` for other text.
+  # The time zone is fixed at the offset. Accepts a space in place of the `T`
+  # and a time without seconds. Returns `Error(Malformed)` for other text.
   from_rfc3339 : Str -> Result(ZonedDateTime, [Malformed])
   from_rfc3339(text) -> (
     (date_time, bytes) = read_date_time(text.to_utf8())?
@@ -254,12 +255,13 @@ ZonedDateTime : [Zoned({
   expect ZonedDateTime.of_timestamp(Timestamp.unix_epoch, TimeZone.utc).to_rfc3339()
     == "1970-01-01T00:00:00+00:00"
 
-  # Parses a date and time with a time zone in brackets, as RFC 9557 writes
-  # it, such as `2024-06-19T15:30:00-04:00[America/New_York]`.
+  # Parses a date and time with a time zone in brackets, in the format of RFC
+  # 9557, such as `2024-06-19T15:30:00-04:00[America/New_York]`.
   #
   # `find` is passed the zone's name, unless that is an offset or `UTC`. Pass
-  # `zone_named` to accept every IANA zone. When clocks show the time twice,
-  # the offset says which is meant, and without an offset it is the first.
+  # `zone_named` to accept every IANA zone. When clocks show the time twice, the
+  # offset decides between the two moments, and without an offset the result is
+  # the first.
   #
   # Returns `Error(UnknownTimeZone)` when `find` fails, and
   # `Error(OffsetConflict)` when clocks in the zone never show the time at
@@ -308,9 +310,9 @@ ZonedDateTime : [Zoned({
   # Parses the date of an email header, such as
   # `Wed, 19 Jun 2024 15:30:00 -0400`, or of an HTTP header.
   #
-  # The weekday and the seconds may be left out. The time zone is fixed at
-  # the offset. Returns `Error(Malformed)` for other text and a weekday that
-  # is not the date's.
+  # The weekday and the seconds may be left out. The time zone is fixed at the
+  # offset. Returns `Error(Malformed)` for other text and a weekday that does
+  # not match the date.
   from_rfc2822 : Str -> Result(ZonedDateTime, [Malformed])
   from_rfc2822(text) ->
     ZonedDateTime.from_parts(read_rfc2822(text)?).set_error(Malformed)
@@ -336,8 +338,8 @@ ZonedDateTime : [Zoned({
 
   # Formats the date and time by a pattern such as `%-d %b %Y, %H:%M %Z`.
   #
-  # The module `datetime` lists the directives.
-  # Returns `Error(UnsupportedDirective(name))` for one that is unknown.
+  # The module `datetime` lists the directives. Returns
+  # `Error(UnsupportedDirective(name))` for a directive that is unknown.
   format : (ZonedDateTime, Str) -> Result(Str, [UnsupportedDirective(Str)])
   format(Zoned({timestamp, time_zone, offset, date_time}), pattern) -> (
     {date, time} = date_time.to_parts()
@@ -353,9 +355,9 @@ ZonedDateTime : [Zoned({
   # `%d/%b/%Y:%H:%M:%S %z`, or a Unix time by `%s`.
   #
   # The time zone is fixed at the offset, and is UTC for a Unix time. Returns
-  # `Error(Malformed)` when the text does not fit the pattern or is no date
-  # and time, and `Error(IncompletePattern)` when the pattern leaves out part
-  # of a date, the hour or the offset.
+  # `Error(Malformed)` when the text does not fit the pattern or is not a date
+  # and time, and `Error(IncompletePattern)` when the pattern leaves out part of
+  # a date, the hour or the offset.
   parse : (Str, Str) ->
     Result(ZonedDateTime, [Malformed, UnsupportedDirective(Str), IncompletePattern])
   parse(text, pattern) -> (
@@ -400,7 +402,8 @@ first_at_or_after(date_time, time_zone) -> ZonedDateTime.of_timestamp(
   time_zone,
 )
 
-# The same moment at a fixed offset, where the zone's has seconds.
+# The same moment, at a fixed offset in whole minutes if the zone's offset has
+# seconds.
 in_whole_minutes : ZonedDateTime -> ZonedDateTime
 in_whole_minutes(zoned) -> (
   seconds = zoned.offset().seconds()
@@ -409,8 +412,8 @@ in_whole_minutes(zoned) -> (
   zoned.with_time_zone(TimeZone.fixed(offset))
 )
 
-# The span to `later` by way of `date`, or the nearest date toward `earlier`
-# from which the time left does not run the other way.
+# The span to `later` whose period ends on `date`. If the time left would have
+# the wrong sign, uses the nearest date toward `earlier` where it does not.
 span_to : (ZonedDateTime, ZonedDateTime, Date) -> Span
 span_to(later, earlier, date) -> (
   period = date.period_since(earlier.date())
@@ -426,7 +429,7 @@ read_written_offset :
   List(U8) -> Result(([Unwritten, Utc, Written(Offset)], List(U8)), [Malformed])
 read_written_offset(bytes is ['[', *]) -> Ok((Unwritten, bytes))
 read_written_offset(['Z' | 'z', *rest]) -> Ok((Utc, rest))
-# RFC 9557 gives this the meaning of `Z`.
+# In RFC 9557, `-00:00` has the same meaning as `Z`.
 read_written_offset(['-', '0', '0', ':', '0', '0', *rest]) -> Ok((Utc, rest))
 read_written_offset(bytes) ->
   read_offset(bytes).map(|(offset, rest)| (Written(offset), rest))

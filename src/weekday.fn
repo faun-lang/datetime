@@ -66,6 +66,6 @@ Weekday : [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday].(
   # Feeds the weekday to the hasher, and returns the hasher.
   hash_into : (Weekday, h) -> h where Hasher(h)
 
-  # Returns the weekday as Faun source writes it.
+  # Returns the weekday as it is written in Faun source.
   inspect : Weekday -> Str
 )

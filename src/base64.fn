@@ -1,8 +1,9 @@
-# Decodes the text that a zone's file is kept as in `zones`.
+# Decodes base64, the form in which `zones` stores the file of each zone.
 
 export {from_base64}
 
-# Any byte that is not a base64 digit counts as 0, and `=` as no byte.
+# Any byte that is not a base64 digit counts as 0, and each `=` leaves out a
+# byte at the end.
 from_base64 : Str -> List(U8)
 from_base64(text) -> (
   bytes = text.to_utf8()

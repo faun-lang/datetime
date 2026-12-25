@@ -1,8 +1,8 @@
 # A length of time in calendar units, such as a month or 10 days.
 #
-# How long a month or a day lasts depends on where it starts, so a period is
-# not a `Duration`. A year is always 12 months and a week 7 days, but months
-# and days stay apart.
+# The length of a month or a day depends on when it starts, so a period is not a
+# `Duration`. A year is always 12 months and a week is always 7 days, but months
+# are not converted to days.
 
 export {Period}
 
@@ -70,6 +70,6 @@ Period : [Period({months: Int, days: Int})].(
   # Feeds the period to the hasher, and returns the hasher.
   hash_into : (Period, h) -> h where Hasher(h)
 
-  # Returns the period as Faun source writes it.
+  # Returns the period as it is written in Faun source.
   inspect : Period -> Str
 )

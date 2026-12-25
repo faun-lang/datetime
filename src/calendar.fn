@@ -56,7 +56,7 @@ expect [-4371587, -719528, -719469, -719468, -1, 0, 58, 59, 11016, 11017, 293289
   )
 )
 
-# From 1 for Monday to 7 for Sunday, as ISO 8601 numbers them.
+# The weekday's number in ISO 8601, from 1 for Monday to 7 for Sunday.
 weekday_number : Int -> Nat
 weekday_number(days) -> ((days + 3) % 7).abs() + 1
 expect weekday_number(0) == 4

@@ -29,7 +29,7 @@ DateParts = {year: Int, month: Nat, day: Nat}
 
 TimeParts = {hour: Nat, minute: Nat, second: Nat, nanosecond: Nat}
 
-# What a value has for a pattern to write. The offset is in seconds.
+# The parts of a value that a pattern can write. The offset is in seconds.
 Fields = {
   date: [Unknown, Known(DateParts)],
   time: [Unknown, Known(TimeParts)],
@@ -61,7 +61,7 @@ Directive = [
   MonthName([Whole, Short]),
   WeekdayName([Whole, Short]),
   HalfName([Upper, Lower]),
-  # Decimals as needed, so many of them, or as needed after a `.`.
+  # As many decimals as needed, a fixed number, or a `.` and those needed.
   Decimals([Needed, Count(Nat), WithPoint]),
   OffsetName([Colon, NoColon]),
   Abbreviation,
@@ -315,8 +315,7 @@ read_signed(bytes, width, field, numbers) -> (
   Ok((numbers.append((field, Int.of_nat(value))), rest))
 )
 
-# The first of `choices` whose name the bytes start with, in any case, read as
-# its number.
+# Reads the name of one of `choices`, in any case, as its number.
 read_name : (List(U8), List(a), a -> Str, a -> Nat, Field, Numbers) ->
   Result((Numbers, List(U8)), [Malformed])
 read_name(bytes, choices, name_of, number_of, field, numbers) -> (
@@ -351,7 +350,7 @@ date_parts : Numbers -> Result(DateParts, [Malformed, IncompletePattern])
 date_parts(numbers) -> (
   year = value_of(numbers, Year).or_else(
     |_|
-      # As POSIX has it, 69 is 1969 and 68 is 2068.
+      # As POSIX requires, 69 is 1969 and 68 is 2068.
       value_of(numbers, YearOfCentury).map(|year|
         year + (if year < 69 then 2000 else 1900)
       )

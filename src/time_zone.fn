@@ -1,4 +1,4 @@
-# The rules for what clocks show in some place, such as New York.
+# The rules for setting clocks in some place, such as New York.
 #
 # The module `zones` has every zone of the IANA database.
 
@@ -35,7 +35,7 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   expect TimeZone.from_posix("New York").is_error()
 
   # Returns the zone with the given name from the bytes of its TZif file, or
-  # `Error(Malformed)` when they are not one.
+  # `Error(Malformed)` when they are not a valid TZif file.
   #
   # Many systems have these files in `/usr/share/zoneinfo`.
   from_tzif : (Str, List(U8)) -> Result(TimeZone, [Malformed])
@@ -60,8 +60,8 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # Returns the abbreviation that the zone uses at the given moment, such as
   # `EST` or `EDT`.
   #
-  # A fixed zone's is its name. Different zones share abbreviations, so use
-  # them only to show a time to a person.
+  # For a fixed zone, this is its name. Different zones share abbreviations, so
+  # use them only to show a time to a person.
   abbreviation_at : (TimeZone, Timestamp) -> Str
   abbreviation_at(zone is Fixed(_), _) -> zone.name()
   abbreviation_at(Zone(_, history), timestamp) ->
@@ -93,10 +93,11 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
 
   # Returns every moment when the zone's clocks show the given date and time.
   #
-  # Most come `Once`. A time comes `Twice` when clocks go back over it, and
-  # the two moments are in order. A time is `Skipped` when clocks go forward
-  # past it. It then has the moment by the clocks after the change, which is
-  # before the change, and the moment by the clocks before it, which is after.
+  # Most times come `Once`. A time comes `Twice` when clocks go back over it,
+  # and the two moments are in order. A time is `Skipped` when clocks go forward
+  # past it. The first moment then uses the offset after the change, and is
+  # before the change. The second uses the offset before the change, and is
+  # after it.
   occurrences : (TimeZone, DateTime) ->
     [Once(Timestamp), Twice(Timestamp, Timestamp), Skipped(Timestamp, Timestamp)]
   occurrences(zone, date_time) -> offsets_at(zone, date_time) is (
