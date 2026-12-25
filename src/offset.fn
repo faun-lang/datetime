@@ -1,4 +1,4 @@
-# How far a clock is ahead of UTC, in whole seconds.
+# The time by which a clock is ahead of UTC, in whole seconds.
 #
 # Clocks east of Greenwich are ahead, so New York's offset in winter is -5
 # hours. An offset is less than 26 hours either way.
@@ -47,8 +47,8 @@ Offset : [Offset(Int)].(
   expect Offset.from_str("+24:00") == Error(Malformed)
   expect Offset.from_str("+05:60") == Error(Malformed)
 
-  # Formats the offset as a sign with hours and minutes, and seconds only
-  # where there are some.
+  # Formats the offset as a sign with hours and minutes, and adds the seconds if
+  # there are any.
   to_text : Offset -> Str
   to_text(offset) -> text_of(write_offset([], offset))
   expect Offset.from_seconds(19800).map(.to_text()) == Ok("+05:30")
@@ -61,7 +61,7 @@ Offset : [Offset(Int)].(
   # Feeds the offset to the hasher, and returns the hasher.
   hash_into : (Offset, h) -> h where Hasher(h)
 
-  # Returns the offset as Faun source writes it.
+  # Returns the offset as it is written in Faun source.
   inspect : Offset -> Str
 )
 

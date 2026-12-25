@@ -89,7 +89,7 @@ Span : [Span({period: Period, duration: Duration})].(
   inspect(span) -> span.to_iso8601()
 )
 
-# What is left of `count` after whole units of `size`, with its sign.
+# The remainder of `count` divided by `size`, with the sign of `count`.
 remainder : (Int, Int) -> Int
 remainder(count, size) -> if count.is_negative() then -(-count % size) else count % size
 

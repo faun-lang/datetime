@@ -5,9 +5,9 @@ import posix {Clock, PosixZone, read_posix, clock_at: posix_clock_at, changes_in
 
 export {History, read_tzif, clock_at, next_change}
 
-# How a zone's clocks have changed, and the rule they follow after the last
-# change. `positions` says which of `clocks` they show: first that before any
-# change, and then that from each of `times` on.
+# The changes of a zone's clocks, and the rule that they follow after the last
+# change. `positions` holds indexes into `clocks`: one for the time before any
+# change, and then one for the time from each of `times` on.
 History = {
   times: List(Int),
   positions: List(U8),
@@ -56,7 +56,7 @@ read_tzif : List(U8) -> Result(History, [Malformed])
 read_tzif(bytes) -> (
   {version, counts, rest} = read_header(bytes)?
   if version == 0 return read_block(rest, counts, 4).map(|(history, _)| history)
-  # The first block has 32-bit times, and the second repeats it with 64-bit.
+  # The first block has 32-bit times, and the second repeats it in 64 bits.
   second = read_header(rest.drop(block_size(counts, 4)))?
   (history, footer) = read_block(second.rest, second.counts, 8)?
   Ok({rule: read_footer(footer)?, *history})

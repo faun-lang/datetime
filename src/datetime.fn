@@ -3,11 +3,11 @@
 # - A `Timestamp`, from the standard library, is a moment. Store and compare
 #   these.
 # - A `ZonedDateTime` is a moment as clocks somewhere show it.
-# - A `Date`, a `Time` and a `DateTime` are what a calendar and a clock show,
-#   with no place. They suit birthdays, opening hours and forms.
-# - A `Duration`, also from the standard library, is an exact length of time.
-#   A `Period` counts months and days, which vary in length. A `Span` is one
-#   of each.
+# - A `Date`, a `Time` and a `DateTime` are readings of a calendar and a clock,
+#   without a time zone. They suit birthdays, opening hours and forms.
+# - A `Duration`, also from the standard library, is an exact length of time. A
+#   `Period` counts months and days, which vary in length. A `Span` has a
+#   `Period` and a `Duration`.
 #
 # `format` and `parse` take a pattern with the directives of C's `strftime`:
 #
@@ -21,19 +21,20 @@
 # - `%G` and `%V`: the ISO 8601 week's year, `2024`, and the week, `25`.
 # - `%H`, `%M` and `%S`: the hour, the minute and the second, `15`, `05` and
 #   `07`.
-# - `%I`, `%p` and `%P`: the hour of twelve, `03`, and its half of the day,
-#   `PM` and `pm`.
-# - `%f`, `%3f` and `%.f`: the decimals of the second, `12`, three of them,
-#   `120`, or any number from 1 to 9, and those there are after a point, `.12`.
+# - `%I`, `%p` and `%P`: the hour on a 12-hour clock, `03`, and the half of the
+#   day, `PM` and `pm`.
+# - `%f`, `%3f` and `%.f`: the decimals of the second. `%f` has as many as
+#   needed, `12`. `%3f` has three, `120`, and any number from 1 to 9 can replace
+#   the 3. `%.f` is `%f` after a point, `.12`, or empty for a whole second.
 # - `%z` and `%:z`: the offset from UTC, `-0400` and `-04:00`.
-# - `%Z`: the zone's abbreviation, `EDT`, which `parse` does not take.
+# - `%Z`: the zone's abbreviation, `EDT`, which `parse` does not accept.
 # - `%s`: the Unix time in seconds, `1718825400`.
 # - `%F`, `%T` and `%R`: `%Y-%m-%d`, `%H:%M:%S` and `%H:%M`.
 # - `%%`: a percent sign.
 #
 # A `-` after the `%` of a number leaves out its zeros, as in `%-d`, and a `_`
-# writes spaces for them. `parse` reads names in any case, and rejects a
-# weekday that is not the date's.
+# writes spaces for them. `parse` reads names in any case, and rejects a weekday
+# that does not match the date.
 
 import date {Date}
 import date_time {DateTime}

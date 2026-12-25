@@ -38,40 +38,48 @@ since governments change the rules.
 
 ## Decisions
 
-- **Arithmetic cannot fail.** Every year is allowed, and a month after 31 January
-  is the last day of February. Only making a date from parts or from text
-  returns a `Result`.
-- **An hour is exact and a day is not.** `shift` takes a `Duration` and moves the
-  moment. `shift_date` takes a `Period` and keeps the time that clocks show,
-  though the day may have 23 or 25 hours. No type mixes the two by accident.
-- **A difference can be undone.** Shifting the earlier of two values by what
-  `since`, `period_since` or `span_since` returned gives the later one, in every
-  zone.
-- **A time that clocks skip or repeat is a value to match on.**
-  `TimeZone.occurrences` returns `Once`, `Twice` or `Skipped` with the moments.
-  `ZonedDateTime.of_date_time` makes the usual choice, that of RFC 5545: the first
-  of two, and as far past a gap as the time was into it.
-- **Two moments are equal wherever they are.** 15:30 in New York equals 21:30 in
-  Paris.
-- **A program has only the zones that it names.** `america_new_york` adds about
-  2 KB, and a misspelled zone does not compile. `zone_named` looks one up
-  while the program runs, so a program with it has all of them, which is about
-  400 KB.
-- **Nothing reads the clock or the system.** Pass in the moment, and the bytes of
-  a zone's file to `TimeZone.from_tzif` when the system's zones should count.
-- **Rounding is down.** `truncate` gives the last quarter of an hour, or midnight,
-  and there is no rounding up or to the nearest.
+Shifting a date can't fail. Every year is allowed, and a month after 31 January
+is the last day of February. Making a date from parts or from text returns a
+`Result`, because there may be no such date.
+
+An hour always has the same length, but a day can have 23 or 25 hours. `shift`
+takes a `Duration` and moves the moment by exactly that much. `shift_date` takes
+a `Period` and keeps the time that clocks show. They take different types, so
+you can't mix them up by accident.
+
+If you shift the earlier of two values by the result of `since`, `period_since`
+or `span_since`, you get the later one, in every zone.
+
+Clocks skip some times and repeat others when they change.
+`TimeZone.occurrences` returns `Once`, `Twice` or `Skipped` with the moments, so
+you can match on them. `ZonedDateTime.of_date_time` follows RFC 5545: it takes
+the first of two moments, and moves a skipped time as far past the gap as it was
+into it.
+
+Two `ZonedDateTime` values are equal if they are the same moment, even in
+different zones. On 19 June 2024, 15:30 in New York equals 21:30 in Paris.
+
+Your program only includes the zones it names. `america_new_york` adds about 2
+KB, and a misspelled zone doesn't compile. `zone_named` looks up a zone while
+the program runs, so using it includes all of them, which takes about 400 KB.
+
+The library doesn't read the clock or the system's files. Pass in the current
+moment. To use the system's zones, pass the bytes of a zone's file to
+`TimeZone.from_tzif`.
+
+`truncate` rounds down, for example to the last quarter of an hour or to
+midnight. You can't round up or to the nearest.
 
 There are no leap seconds, as in Unix time, and second 60 is not accepted. There
 are no calendars other than the Gregorian, which is used for the years before it
 too, and no names of months in other languages.
 
 The types follow Rust's [Jiff](https://docs.rs/jiff) and JavaScript's
-[Temporal](https://tc39.es/proposal-temporal/docs/), and the zone's `occurrences`
-follow Noda Time's
+[Temporal](https://tc39.es/proposal-temporal/docs/), and the zone's
+`occurrences` follow Noda Time's
 [ZoneLocalMapping](https://nodatime.org/3.2.x/api/NodaTime.TimeZones.ZoneLocalMapping.html).
-`tests/check.py` compares the library with Jiff in every zone, at every change of
-its clocks.
+`tests/check.py` compares the library with Jiff in every zone, at every change
+of its clocks.
 
 ## Beside Rust's Jiff
 

@@ -56,7 +56,7 @@ read_clock(text) -> (
   )
 )
 
-# An offset in minutes, or one of the names that RFC 2822 keeps.
+# The offset in minutes, from digits or from an older zone name, such as `EST`.
 read_zone : Str -> Result(Int, [Malformed])
 read_zone("GMT" | "UT" | "UTC" | "Z") -> Ok(Int.zero)
 read_zone("EDT") -> Ok(-240)

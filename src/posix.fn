@@ -1,4 +1,4 @@
-# The POSIX `TZ` strings that say when clocks change every year, such as
+# The POSIX `TZ` strings, which describe when clocks change every year, such as
 # `EST5EDT,M3.2.0,M11.1.0`, with the extensions of RFC 8536.
 
 import calendar {
@@ -8,7 +8,7 @@ import text {read_digits}
 
 export {Clock, PosixZone, read_posix, clock_at, changes_in}
 
-# What a zone's clocks show for a while. The offset is in seconds.
+# The state of a zone's clocks between two changes. The offset is in seconds.
 Clock = {offset: Int, is_daylight: Bool, abbreviation: Str}
 
 PosixZone = {
@@ -16,7 +16,8 @@ PosixZone = {
   daylight: [Never, Yearly({clock: Clock, start: Rule, end: Rule})],
 }
 
-# When clocks change in a year: a day, and seconds since its midnight.
+# The time of a change that happens every year: a day, and seconds since its
+# midnight.
 Rule = {day: RuleDay, time: Int}
 
 RuleDay = [
@@ -41,8 +42,8 @@ clock_at(zone is {standard, daylight: Yearly({clock, *})}, seconds) -> (
   if is_daylight then clock else standard
 )
 
-# When daylight saving time starts and ends in a year, in seconds since the
-# Unix epoch. Both are the same moment where it never does.
+# The moments when daylight saving time starts and ends in a year, in seconds
+# since the Unix epoch. Both are 0 for a zone without it.
 changes_in : (PosixZone, Int) -> (Int, Int)
 changes_in({daylight: Never, *}, _) -> (0, 0)
 changes_in({standard, daylight: Yearly({clock, start, end})}, year) -> (
