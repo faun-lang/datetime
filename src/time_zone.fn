@@ -7,7 +7,7 @@ import offset {Offset}
 import posix {read_posix}
 import tzif {History, read_tzif, clock_at: tzif_clock_at, next_change: tzif_next_change}
 
-export {TimeZone, moment_at}
+export {TimeZone, moment_at, offsets_at}
 
 TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # Coordinated Universal Time, whose offset is always 0.
@@ -26,7 +26,7 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   from_posix(text) -> (
     (zone, rest) = read_posix(text.to_utf8())?
     rest.is_empty() else return Error(Malformed)
-    Ok(Zone(text, {times: [], clocks: [zone.standard], rule: Rule(zone)}))
+    Ok(Zone(text, {times: [], positions: [0], clocks: [zone.standard], rule: Rule(zone)}))
   )
   expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").is_ok()
   expect TimeZone.from_posix("New York").is_error()
@@ -90,22 +90,12 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   occurrences : (TimeZone, DateTime) -> [
     Once(Timestamp), Twice(Timestamp, Timestamp), Skipped(Timestamp, Timestamp)
   ]
-  occurrences(Fixed(offset), datetime) -> Once(moment_at(datetime, offset))
-  occurrences(zone, datetime) -> (
-    # No zone has changed its clocks twice in two days, so the offsets a day
-    # either side are the only ones the time can have.
-    seconds = local_nanoseconds(datetime) / 1000000000
-    before = offset_at_seconds(zone, seconds - 86400)
-    after = offset_at_seconds(zone, seconds + 86400)
-    if before == after return Once(moment_at(datetime, before))
-    fits_before = offset_at_seconds(zone, seconds - before.seconds()) == before
-    fits_after = offset_at_seconds(zone, seconds - after.seconds()) == after
-    first = moment_at(datetime, before)
-    second = moment_at(datetime, after)
-    if fits_before & fits_after then Twice(first, second)
-    if fits_before then Once(first)
-    if fits_after then Once(second)
-    else Skipped(second, first)
+  occurrences(zone, datetime) -> offsets_at(zone, datetime) is (
+    Once(offset) then Once(moment_at(datetime, offset))
+    Twice(before, after) then
+      Twice(moment_at(datetime, before), moment_at(datetime, after))
+    Skipped(before, after) then
+      Skipped(moment_at(datetime, after), moment_at(datetime, before))
   )
   expect DateTime.from_iso8601("2024-06-19T15:30").map(|at| new_york.occurrences(at))
     == Ok(Once(Timestamp.of_unix_seconds(1718825400)))
@@ -126,6 +116,26 @@ offset_at_seconds : (TimeZone, Int) -> Offset
 offset_at_seconds(Fixed(offset), _) -> offset
 offset_at_seconds(Zone(_, history), seconds) ->
   Offset.from_seconds(tzif_clock_at(history, seconds).offset).ok_or(Offset.utc)
+
+# The offsets at which the zone's clocks show the time. For a time that they
+# skip, these are the offsets before and after the change.
+offsets_at : (TimeZone, DateTime) ->
+  [Once(Offset), Twice(Offset, Offset), Skipped(Offset, Offset)]
+offsets_at(Fixed(offset), _) -> Once(offset)
+offsets_at(zone, datetime) -> (
+  # No zone has changed its clocks twice in two days, so the offsets a day
+  # either side are the only ones the time can have.
+  seconds = local_nanoseconds(datetime) / 1000000000
+  before = offset_at_seconds(zone, seconds - 86400)
+  after = offset_at_seconds(zone, seconds + 86400)
+  if before == after return Once(before)
+  fits_before = offset_at_seconds(zone, seconds - before.seconds()) == before
+  fits_after = offset_at_seconds(zone, seconds - after.seconds()) == after
+  if fits_before & fits_after then Twice(before, after)
+  if fits_before then Once(before)
+  if fits_after then Once(after)
+  else Skipped(before, after)
+)
 
 unix_seconds : Timestamp -> Int
 unix_seconds(timestamp) -> timestamp.to_unix_nanoseconds() / 1000000000

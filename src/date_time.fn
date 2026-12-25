@@ -5,16 +5,18 @@
 # hour added here is an hour on that clock, even where a zone's clocks
 # change.
 
-import date {Date, read_date}
+import date {Date, read_date, write_date}
 import faun {Duration}
 import pattern {format_fields, parse_fields, parse_date, parse_time}
 import period {Period}
 import span {Span}
-import time {Time, read_time}
+import text {text_of}
+import time {Time, read_time, write_time}
 
 export {
   DateTime,
   read_date_time,
+  write_date_time,
   local_nanoseconds,
   of_local_nanoseconds,
 }
@@ -143,7 +145,7 @@ DateTime : [DateTime(Date, Time)].(
 
   # Formats the date and time with a `T` between them.
   to_iso8601 : DateTime -> Str
-  to_iso8601(DateTime(date, time)) -> "${date.to_iso8601()}T${time.to_iso8601()}"
+  to_iso8601(datetime) -> text_of(write_date_time([], datetime))
   expect DateTime.from_iso8601("2024-06-19 15:30:00.5").map(.to_iso8601())
     == Ok("2024-06-19T15:30:00.5")
 
@@ -195,6 +197,10 @@ read_date_time(bytes) -> (
   (time, rest) = read_time(clock)?
   Ok((DateTime(date, time), rest))
 )
+
+write_date_time : (List(U8), DateTime) -> List(U8)
+write_date_time(out, DateTime(date, time)) ->
+  write_time([*write_date(out, date), 'T'], time)
 
 # Nanoseconds from 1970-01-01T00:00:00 on the same clock.
 local_nanoseconds : DateTime -> Int

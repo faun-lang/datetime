@@ -6,19 +6,22 @@ import posix {Clock, PosixZone, read_posix, clock_at: posix_clock_at, changes_in
 export {History, read_tzif, clock_at, next_change}
 
 # How a zone's clocks have changed, and the rule they follow after the last
-# change. `clocks` has one more element than `times`: the clock before the
-# first change, then the clock from each change on.
+# change. `positions` says which of `clocks` they show: first that before any
+# change, and then that from each of `times` on.
 History = {
   times: List(Int),
+  positions: List(U8),
   clocks: List(Clock),
   rule: [NoRule, Rule(PosixZone)],
 }
 
 clock_at : (History, Int) -> Clock
-clock_at({times, clocks, rule}, seconds) -> (
+clock_at({times, positions, clocks, rule}, seconds) -> (
+  # Most moments are after the last change, so look there first.
+  is_recorded = times.last().map(|last| seconds < last).ok_or(False)
+  if rule is Rule(zone) & !is_recorded return posix_clock_at(zone, seconds)
   passed = times.bisect(|time| time <= seconds)
-  if rule is Rule(zone) & passed == times.size() then posix_clock_at(zone, seconds)
-  else clocks.get(passed).ok_or(utc)
+  clocks.get(positions.get(passed).ok_or(0).to_nat()).ok_or(utc)
 )
 
 # The first moment after `seconds` that the clocks change, both in seconds
@@ -90,14 +93,17 @@ read_block : (List(U8), Counts, Nat) -> Result((History, List(U8)), [Malformed])
 read_block(bytes, counts, width) -> (
   bytes.size() >= block_size(counts, width) else return Error(Malformed)
   (times, rest) = bytes.split_at(counts.times * width)
-  (indices, rest) = rest.split_at(counts.times)
+  (positions, rest) = rest.split_at(counts.times)
   (records, rest) = rest.split_at(counts.clocks * 6)
   letters = rest.keep(counts.letters)
-  kinds = records.blocks(6).complete.try_map(|record| read_clock(record, letters))?
-  clocks = [U8.zero, *indices]
-    .try_map(|index| kinds.get(index.to_nat()))
-    .set_error(Malformed)?
-  history = {times: times.blocks(width).complete.map(signed), clocks, rule: NoRule}
+  positions.all(|position| position.to_nat() < counts.clocks)
+    else return Error(Malformed)
+  history = {
+    times: times.blocks(width).complete.map(signed),
+    positions: [0, *positions],
+    clocks: records.blocks(6).complete.try_map(|record| read_clock(record, letters))?,
+    rule: NoRule,
+  }
   Ok((history, bytes.drop(block_size(counts, width))))
 )
 

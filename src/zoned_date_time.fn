@@ -9,9 +9,9 @@
 # or 25 hours long.
 
 import date {Date}
-import date_time {DateTime, read_date_time, of_local_nanoseconds}
+import date_time {DateTime, read_date_time, write_date_time, of_local_nanoseconds}
 import faun {Duration}
-import offset {Offset, read_offset}
+import offset {Offset, read_offset, write_offset}
 import pattern {
   format_fields,
   parse_fields,
@@ -23,8 +23,9 @@ import pattern {
 import period {Period}
 import rfc2822 {read_rfc2822}
 import span {Span}
+import text {text_of}
 import time {Time}
-import time_zone {TimeZone, moment_at}
+import time_zone {TimeZone, moment_at, offsets_at}
 
 export {ZonedDateTime}
 
@@ -49,13 +50,11 @@ ZonedDateTime : [Zoned({
   # is as long after the change as the time is after the last one that they
   # showed. Use `TimeZone.occurrences` to choose otherwise.
   of_datetime : (DateTime, TimeZone) -> ZonedDateTime
-  of_datetime(datetime, time_zone) -> ZonedDateTime.of_timestamp(
-    time_zone.occurrences(datetime) is (
-      Once(moment) then moment
-      Twice(first, _) then first
-      Skipped(_, after) then after
-    ),
-    time_zone,
+  of_datetime(datetime, time_zone) -> offsets_at(time_zone, datetime) is (
+    Once(offset) | Twice(offset, _) then
+      Zoned({timestamp: moment_at(datetime, offset), time_zone, offset, datetime})
+    Skipped(before, _) then
+      ZonedDateTime.of_timestamp(moment_at(datetime, before), time_zone)
   )
   expect DateTime.from_iso8601("2024-06-19T15:30")
     .map(|at| ZonedDateTime.of_datetime(at, new_york).to_rfc3339())
@@ -230,7 +229,7 @@ ZonedDateTime : [Zoned({
   to_rfc3339 : ZonedDateTime -> Str
   to_rfc3339(zoned) -> (
     Zoned({offset, datetime, *}) = in_whole_minutes(zoned)
-    "${datetime.to_iso8601()}${offset.to_text()}"
+    text_of(write_offset(write_date_time([], datetime), offset))
   )
   expect zoned("2024-06-19T15:30").to_rfc3339() == "2024-06-19T15:30:00-04:00"
   expect ZonedDateTime.of_timestamp(Timestamp.unix_epoch, TimeZone.utc).to_rfc3339()

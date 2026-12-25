@@ -1,0 +1,32 @@
+# Prints a year's paydays: the last day of each month, or the Friday before
+# when that is a weekend.
+#
+#   $ paydays 2024
+#   Wednesday 31 January
+#   Thursday 29 February
+#   Friday 29 March
+
+package {uses: {datetime: "../src/datetime"}}
+
+import datetime {Date, Friday, January, Period}
+
+payday : Date -> Date
+payday(date) -> (
+  last = date.last_of_month()
+  if last.weekday() > Friday then last.on_or_before(Friday) else last
+)
+expect Date.from_iso8601("2024-03-05").map(payday) == Date.from_iso8601("2024-03-29")
+expect Date.from_iso8601("2024-02-29").map(payday) == Date.from_iso8601("2024-02-29")
+
+paydays : Int -> Result(List(Date), [OutOfRange])
+paydays(year) -> (
+  start = Date.new(year, January, 1)?
+  Ok(List.range(12).map(|months| payday(start.shift(Period.of_months(Int.of_nat(months))))))
+)
+expect paydays(2024).map(|dates| dates.last()) == Ok(Date.from_iso8601("2024-12-31").set_error(Missing))
+
+main!(host) -> host.try_run!(|{args}| (
+  args is [_, year] else return Error(BadArguments)
+  lines = paydays(Int.from_utf8(year)?)?.try_map(|date| date.format("%A %-d %B"))?
+  Ok(lines.join("\n"))
+))

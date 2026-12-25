@@ -11,9 +11,10 @@ import text {
   read_decimals,
   write_two_digits,
   write_decimals,
+  text_of,
 }
 
-export {Time, read_time}
+export {Time, read_time, write_time}
 
 # Nanoseconds since midnight, less than a day's.
 Time : [Time(Nat)].(
@@ -99,10 +100,7 @@ Time : [Time(Nat)].(
 
   # Formats the time with only the fractional digits needed.
   to_iso8601 : Time -> Str
-  to_iso8601(time) -> (
-    decimals = write_decimals(time.subsecond_nanoseconds())
-    "${write_two_digits(time.hour())}:${write_two_digits(time.minute())}:${write_two_digits(time.second())}${decimals}"
-  )
+  to_iso8601(time) -> text_of(write_time([], time))
   expect Time.new(9, 5, 0).map(.to_iso8601()) == Ok("09:05:00")
   expect Time.from_iso8601("09:05:00.250").map(.to_iso8601()) == Ok("09:05:00.25")
 
@@ -140,6 +138,14 @@ Time : [Time(Nat)].(
 
   # Formats the time for debugging.
   inspect : Time -> Str
+)
+
+write_time : (List(U8), Time) -> List(U8)
+write_time(out, time) -> (
+  out = write_two_digits(out, time.hour())
+  out = write_two_digits([*out, ':'], time.minute())
+  out = write_two_digits([*out, ':'], time.second())
+  write_decimals(out, time.subsecond_nanoseconds())
 )
 
 read_time : List(U8) -> Result((Time, List(U8)), [Malformed])

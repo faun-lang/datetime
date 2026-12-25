@@ -21,11 +21,13 @@ import text {
   read_two_digits,
   read_four_digits,
   write_two_digits,
+  write_four_digits,
   write_padded,
+  text_of,
 }
 import weekday {Weekday.*}
 
-export {Date, read_date}
+export {Date, read_date, write_date}
 
 # Year, month from 1 to 12, and day.
 Date : [Date(Int, Nat, Nat)].(
@@ -213,8 +215,7 @@ Date : [Date(Int, Nat, Nat)].(
   #
   # A year before 0 or after 9999 has a sign and at least six digits.
   to_iso8601 : Date -> Str
-  to_iso8601(Date(year, month, day)) ->
-    "${write_year(year)}-${write_two_digits(month)}-${write_two_digits(day)}"
+  to_iso8601(date) -> text_of(write_date([], date))
   expect Date.new(2024, June, 19).map(.to_iso8601()) == Ok("2024-06-19")
   expect Date.new(-43, March, 15).map(.to_iso8601()) == Ok("-000043-03-15")
 
@@ -254,11 +255,17 @@ Date : [Date(Int, Nat, Nat)].(
   inspect : Date -> Str
 )
 
-write_year : Int -> Str
-write_year(year) ->
-  if year is 0..9999 then write_padded(year, 4)
-  if year.is_negative() then write_padded(year, 6)
-  else "+".concat(write_padded(year, 6))
+write_date : (List(U8), Date) -> List(U8)
+write_date(out, Date(year, month, day)) -> (
+  out = write_two_digits([*write_year(out, year), '-'], month)
+  write_two_digits([*out, '-'], day)
+)
+
+write_year : (List(U8), Int) -> List(U8)
+write_year(out, year) ->
+  if year is 0..9999 then write_four_digits(out, year.abs())
+  if year.is_negative() then write_padded(out, year, 6)
+  else write_padded([*out, '+'], year, 6)
 
 read_date : List(U8) -> Result((Date, List(U8)), [Malformed])
 read_date(bytes) -> (

@@ -7,7 +7,7 @@
 
 import faun {Duration}
 import period {Period}
-import text {read_decimals, write_decimals}
+import text {read_decimals, write_decimals, text_of}
 
 export {Span}
 
@@ -101,7 +101,7 @@ write_time(nanoseconds) -> (
   within_minute = remainder(nanoseconds, 60000000000)
   seconds = within_minute.abs()
   sign = if within_minute.is_negative() then "-" else ""
-  decimals = write_decimals(seconds % 1000000000)
+  decimals = text_of(write_decimals([], seconds % 1000000000))
   write_unit(nanoseconds, 3600000000000, "H")
     .concat(write_unit(remainder(nanoseconds, 3600000000000), 60000000000, "M"))
     .concat(if seconds == 0 then "" else "${sign}${seconds / 1000000000}${decimals}S")

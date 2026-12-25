@@ -3,9 +3,9 @@
 # Clocks east of Greenwich are ahead, so New York's offset in winter is -5
 # hours. An offset is less than 26 hours either way.
 
-import text {read_byte, read_two_digits, write_two_digits}
+import text {read_byte, read_two_digits, write_two_digits, text_of}
 
-export {Offset, read_offset}
+export {Offset, read_offset, write_offset}
 
 Offset : [Offset(Int)].(
   # The offset of UTC, zero.
@@ -50,14 +50,7 @@ Offset : [Offset(Int)].(
   # Formats the offset as a sign with hours and minutes, and seconds only
   # where there are some.
   to_text : Offset -> Str
-  to_text(Offset(count)) -> (
-    size = count.abs()
-    sign = if count.is_negative() then "-" else "+"
-    hours = write_two_digits(size / 3600)
-    minutes = write_two_digits(size / 60 % 60)
-    seconds = if size % 60 == 0 then "" else ":".concat(write_two_digits(size % 60))
-    "${sign}${hours}:${minutes}${seconds}"
-  )
+  to_text(offset) -> text_of(write_offset([], offset))
   expect Offset.from_seconds(19800).map(.to_text()) == Ok("+05:30")
   expect Offset.utc.to_text() == "+00:00"
   expect Offset.from_seconds(-2670).map(.to_text()) == Ok("-00:44:30")
@@ -90,4 +83,13 @@ read_clock(bytes) -> (
   )
   hours < 24 & minutes < 60 & seconds < 60 else return Error(Malformed)
   Ok((Offset(Int.of_nat(hours * 3600 + minutes * 60 + seconds)), bytes))
+)
+
+write_offset : (List(U8), Offset) -> List(U8)
+write_offset(out, Offset(count)) -> (
+  size = count.abs()
+  out = [*out, if count.is_negative() then '-' else '+']
+  out = write_two_digits(out, size / 3600)
+  out = write_two_digits([*out, ':'], size / 60 % 60)
+  if size % 60 == 0 then out else write_two_digits([*out, ':'], size % 60)
 )

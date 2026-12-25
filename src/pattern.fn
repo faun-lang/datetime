@@ -10,6 +10,7 @@ import text {
   write_two_digits,
   write_padded,
   write_decimals,
+  text_of,
 }
 import weekday {Weekday.*}
 
@@ -147,55 +148,54 @@ number(letter, padding) -> (
 # Writing ----------------------------------------------------------------------
 
 format_fields : (Fields, Str) -> Result(Str, [UnsupportedDirective(Str)])
-format_fields(fields, pattern) -> directives(pattern)?.try_fold("", |written, (name, each)|
-  write(fields, each)
-    .map(|text| written.concat(text))
-    .set_error(UnsupportedDirective(name))
-)
+format_fields(fields, pattern) -> directives(pattern)?
+  .try_fold([], |out, (name, each)|
+    write(out, fields, each).set_error(UnsupportedDirective(name))
+  )
+  .map(text_of)
 
-write : (Fields, Directive) -> Result(Str, [Unknown])
-write(_, Text(bytes)) -> Str.from_utf8(bytes).set_error(Unknown)
-write(fields, Number(field, width, padding)) -> (
+write : (List(U8), Fields, Directive) -> Result(List(U8), [Unknown])
+write(out, _, Text(bytes)) -> Ok(out.concat(bytes))
+write(out, fields, Number(field, width, padding)) -> (
   value = number_of(fields, field)?
   Ok(padding is (
-    Zeros then write_padded(value, width)
-    Spaces then " ".repeat(width - value.inspect().size()).concat(value.inspect())
-    Unpadded then value.inspect()
+    Zeros then write_padded(out, value, width)
+    Spaces then out.concat(value.inspect().pad_start(width).to_utf8())
+    Unpadded then out.concat(value.inspect().to_utf8())
   ))
 )
-write({date: Known(date), *}, MonthName(length)) -> (
+write(out, {date: Known(date), *}, MonthName(length)) -> (
   month = Month.from_number(date.month).set_error(Unknown)?
-  Ok(if length == Whole then month.name() else month.short_name())
+  name = if length == Whole then month.name() else month.short_name()
+  Ok(out.concat(name.to_utf8()))
 )
-write({date: Known(date), *}, WeekdayName(length)) -> (
+write(out, {date: Known(date), *}, WeekdayName(length)) -> (
   weekday = Weekday.from_number(weekday_number(days(date))).set_error(Unknown)?
-  Ok(if length == Whole then weekday.name() else weekday.short_name())
+  name = if length == Whole then weekday.name() else weekday.short_name()
+  Ok(out.concat(name.to_utf8()))
 )
-write({time: Known(time), *}, HalfName(Upper)) ->
-  Ok(if time.hour < 12 then "AM" else "PM")
-write({time: Known(time), *}, HalfName(Lower)) ->
-  Ok(if time.hour < 12 then "am" else "pm")
-write({time: Known(time), *}, Decimals(form)) -> (
-  digits = write_padded(Int.of_nat(time.nanosecond), 9)
-  Ok(form is (
-    Needed if time.nanosecond == 0 then "0"
-    Needed then write_decimals(time.nanosecond).drop_prefix(".")
-    Count(count) then Str.from_utf8(digits.to_utf8().keep(count)).ok_or("")
-    WithPoint then write_decimals(time.nanosecond)
-  ))
-)
-write({zone: Known(zone), *}, OffsetName(form)) -> (
+write(out, {time: Known(time), *}, HalfName(Upper)) ->
+  Ok([*out, if time.hour < 12 then 'A' else 'P', 'M'])
+write(out, {time: Known(time), *}, HalfName(Lower)) ->
+  Ok([*out, if time.hour < 12 then 'a' else 'p', 'm'])
+write(out, {time: Known(time), *}, Decimals(form)) -> Ok(form is (
+  Needed if time.nanosecond == 0 then [*out, '0']
+  Needed then out.concat(write_decimals([], time.nanosecond).drop(1))
+  Count(count) then
+    out.concat(write_padded([], Int.of_nat(time.nanosecond), 9).keep(count))
+  WithPoint then write_decimals(out, time.nanosecond)
+))
+write(out, {zone: Known(zone), *}, OffsetName(form)) -> (
   size = zone.offset.abs()
-  separator = if form == Colon then ":" else ""
-  sign = if zone.offset.is_negative() then "-" else "+"
-  minutes = "${sign}${write_two_digits(size / 3600)}${separator}${write_two_digits(size / 60 % 60)}"
-  Ok(
-    if size % 60 == 0 then minutes
-    else "${minutes}${separator}${write_two_digits(size % 60)}"
-  )
+  out = [*out, if zone.offset.is_negative() then '-' else '+']
+  out = write_two_digits(out, size / 3600)
+  out = write_two_digits(if form == Colon then [*out, ':'] else out, size / 60 % 60)
+  if size % 60 == 0 return Ok(out)
+  Ok(write_two_digits(if form == Colon then [*out, ':'] else out, size % 60))
 )
-write({zone: Known(zone), *}, Abbreviation) -> Ok(zone.abbreviation)
-write(_, _) -> Error(Unknown)
+write(out, {zone: Known(zone), *}, Abbreviation) ->
+  Ok(out.concat(zone.abbreviation.to_utf8()))
+write(_, _, _) -> Error(Unknown)
 
 days : DateParts -> Int
 days({year, month, day}) -> days_of_date(year, month, day)
@@ -252,17 +252,28 @@ read(Number(field, width, padding), bytes, numbers) -> (
 )
 read(MonthName(length), bytes, numbers) -> read_name(
   bytes,
-  Month.all.map(|month| if length == Whole then month.name() else month.short_name()),
+  Month.all,
+  |month| if length == Whole then month.name() else month.short_name(),
+  Month.number,
   MonthNumber,
   numbers,
 )
 read(WeekdayName(length), bytes, numbers) -> read_name(
   bytes,
-  Weekday.all.map(|day| if length == Whole then day.name() else day.short_name()),
+  Weekday.all,
+  |day| if length == Whole then day.name() else day.short_name(),
+  Weekday.number,
   WeekdayNumber,
   numbers,
 )
-read(HalfName(_), bytes, numbers) -> read_name(bytes, ["AM", "PM"], Half, numbers)
+read(HalfName(_), bytes, numbers) -> read_name(
+  bytes,
+  [0, 1],
+  |half| if half == 0 then "AM" else "PM",
+  |half| half,
+  Half,
+  numbers,
+)
 read(Decimals(WithPoint), ['.', *rest], numbers) -> read(Decimals(Needed), rest, numbers)
 read(Decimals(WithPoint), bytes, numbers) -> Ok((numbers, bytes))
 read(Decimals(Needed), bytes, numbers) -> (
@@ -296,20 +307,19 @@ read_signed(bytes, width, field, numbers) -> (
   Ok((numbers.append((field, Int.of_nat(value))), rest))
 )
 
-# One of `names` in any case, read as its place in the list. Months and
-# weekdays count from 1.
-read_name : (List(U8), List(Str), Field, Numbers) -> Result((Numbers, List(U8)), [Malformed])
-read_name(bytes, names, field, numbers) -> (
-  index = names
-    .find_index(|name|
-      bytes.keep(name.size()).map(.to_ascii_lower())
-        == name.to_utf8().map(.to_ascii_lower())
-    )
-    .set_error(Malformed)?
-  name = names.get(index).set_error(Malformed)?
-  value = if field == Half then index else index + 1
-  Ok((numbers.append((field, Int.of_nat(value))), bytes.drop(name.size())))
+# The first of `choices` whose name the bytes start with, in any case, read as
+# its number.
+read_name : (List(U8), List(a), a -> Str, a -> Nat, Field, Numbers) ->
+  Result((Numbers, List(U8)), [Malformed])
+read_name(bytes, choices, name_of, number_of, field, numbers) -> (
+  choice = choices.find(|each| starts_with_name(bytes, name_of(each))).set_error(Malformed)?
+  rest = bytes.drop(name_of(choice).size())
+  Ok((numbers.append((field, Int.of_nat(number_of(choice)))), rest))
 )
+
+starts_with_name : (List(U8), Str) -> Bool
+starts_with_name(bytes, name) ->
+  bytes.keep(name.size()).map(.to_ascii_lower()) == name.to_utf8().map(.to_ascii_lower())
 
 value_of : (Numbers, Field) -> Result(Int, [IncompletePattern])
 value_of(numbers, field) -> numbers
