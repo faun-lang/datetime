@@ -70,6 +70,6 @@ Period : [Period({months: Int, days: Int})].(
   # Feeds the period to the hasher, and returns the hasher.
   hash_into : (Period, h) -> h where Hasher(h)
 
-  # Formats the period for debugging.
+  # Returns the period as Faun source writes it.
   inspect : Period -> Str
 )

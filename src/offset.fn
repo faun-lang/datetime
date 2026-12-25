@@ -61,7 +61,7 @@ Offset : [Offset(Int)].(
   # Feeds the offset to the hasher, and returns the hasher.
   hash_into : (Offset, h) -> h where Hasher(h)
 
-  # Formats the offset for debugging.
+  # Returns the offset as Faun source writes it.
   inspect : Offset -> Str
 )
 

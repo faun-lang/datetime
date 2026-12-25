@@ -1,7 +1,7 @@
 # A date and a time of day, such as 19 June 2024 at 15:30, with no time zone.
 #
 # This is what a calendar and a clock on a wall show. It is no moment until a
-# time zone says whose clock it is, as `ZonedDateTime.of_datetime` does. An
+# time zone says whose clock it is, as `ZonedDateTime.of_date_time` does. An
 # hour added here is an hour on that clock, even where a zone's clocks
 # change.
 
@@ -64,8 +64,8 @@ DateTime : [DateTime(Date, Time)].(
   # Returns the date and time shifted by the given duration, with 24 hours
   # to every day.
   shift : (DateTime, Duration) -> DateTime
-  shift(datetime, duration) ->
-    of_local_nanoseconds(local_nanoseconds(datetime) + duration.to_nanoseconds())
+  shift(date_time, duration) ->
+    of_local_nanoseconds(local_nanoseconds(date_time) + duration.to_nanoseconds())
   expect DateTime.from_iso8601("2024-06-19T23:30").map(
     .shift(Duration.of_seconds(3600))
   ) == DateTime.from_iso8601("2024-06-20T00:30")
@@ -113,10 +113,10 @@ DateTime : [DateTime(Date, Time)].(
   #
   # Returns `Error(InvalidStep)` unless whole steps fill a day of 24 hours.
   truncate : (DateTime, Duration) -> Result(DateTime, [InvalidStep])
-  truncate(datetime, step) -> (
+  truncate(date_time, step) -> (
     size = step.to_nanoseconds()
     size > 0 & 86400000000000 % size == 0 else return Error(InvalidStep)
-    count = local_nanoseconds(datetime)
+    count = local_nanoseconds(date_time)
     Ok(of_local_nanoseconds(count - count % size))
   )
   expect DateTime.from_iso8601("2024-06-19T15:44:59").try_map(|at|
@@ -132,8 +132,8 @@ DateTime : [DateTime(Date, Time)].(
   # `Error(Malformed)` for other text, such as one with an offset from UTC.
   from_iso8601 : Str -> Result(DateTime, [Malformed])
   from_iso8601(text) -> (
-    (datetime, rest) = read_date_time(text.to_utf8())?
-    if rest.is_empty() then Ok(datetime) else Error(Malformed)
+    (date_time, rest) = read_date_time(text.to_utf8())?
+    if rest.is_empty() then Ok(date_time) else Error(Malformed)
   )
   expect DateTime.from_iso8601("2024-06-19 15:30").map(.to_iso8601())
     == Ok("2024-06-19T15:30:00")
@@ -145,18 +145,18 @@ DateTime : [DateTime(Date, Time)].(
 
   # Formats the date and time with a `T` between them.
   to_iso8601 : DateTime -> Str
-  to_iso8601(datetime) -> text_of(write_date_time([], datetime))
+  to_iso8601(date_time) -> text_of(write_date_time([], date_time))
   expect DateTime.from_iso8601("2024-06-19 15:30:00.5").map(.to_iso8601())
     == Ok("2024-06-19T15:30:00.5")
 
   # Formats the date and time by a pattern such as `%-d %b %Y, %H:%M`.
   #
-  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # The module `datetime` lists the directives.
   # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
   # needs a time zone.
   format : (DateTime, Str) -> Result(Str, [UnsupportedDirective(Str)])
-  format(datetime, pattern) -> (
-    {date, time} = datetime.to_parts()
+  format(date_time, pattern) -> (
+    {date, time} = date_time.to_parts()
     format_fields({date: Known(date), time: Known(time), zone: Unknown}, pattern)
   )
   expect DateTime.new(Date.of_unix_days(0), Time.midnight).format("%-d %b %Y, %H:%M")
@@ -186,7 +186,7 @@ DateTime : [DateTime(Date, Time)].(
   # Feeds the date and time to the hasher, and returns the hasher.
   hash_into : (DateTime, h) -> h where Hasher(h)
 
-  # Formats the date and time for debugging.
+  # Returns the date and time as Faun source writes it.
   inspect : DateTime -> Str
 )
 

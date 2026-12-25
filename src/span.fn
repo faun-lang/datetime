@@ -83,6 +83,10 @@ Span : [Span({period: Period, duration: Duration})].(
 
   # Feeds the span to the hasher, and returns the hasher.
   hash_into : (Span, h) -> h where Hasher(h)
+
+  # Returns the text of `to_iso8601`.
+  inspect : Span -> Str
+  inspect(span) -> span.to_iso8601()
 )
 
 # What is left of `count` after whole units of `size`, with its sign.

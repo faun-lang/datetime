@@ -16,7 +16,7 @@ import text {
 
 export {Time, read_time, write_time}
 
-# Nanoseconds since midnight, less than a day's.
+# A time of day, to the nanosecond.
 Time : [Time(Nat)].(
   # The time that starts a day, 00:00:00.
   midnight : Time
@@ -106,7 +106,7 @@ Time : [Time(Nat)].(
 
   # Formats the time by a pattern such as `%H:%M`.
   #
-  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # The module `datetime` lists the directives.
   # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
   # asks for more than a time.
   format : (Time, Str) -> Result(Str, [UnsupportedDirective(Str)])
@@ -135,7 +135,7 @@ Time : [Time(Nat)].(
   # Feeds the time to the hasher, and returns the hasher.
   hash_into : (Time, h) -> h where Hasher(h)
 
-  # Formats the time for debugging.
+  # Returns the time as Faun source writes it.
   inspect : Time -> Str
 )
 

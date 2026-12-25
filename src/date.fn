@@ -29,7 +29,7 @@ import weekday {Weekday.*}
 
 export {Date, read_date, write_date}
 
-# Year, month from 1 to 12, and day.
+# A day of the Gregorian calendar.
 Date : [Date(Int, Nat, Nat)].(
   # Returns the date, or `Error(OutOfRange)` when the month has no such day.
   new : (Int, Month, Nat) -> Result(Date, [OutOfRange])
@@ -226,7 +226,7 @@ Date : [Date(Int, Nat, Nat)].(
 
   # Formats the date by a pattern such as `%A, %-d %B %Y`.
   #
-  # The [directives](../README.md#patterns) are those of C's `strftime`.
+  # The module `datetime` lists the directives.
   # Returns `Error(UnsupportedDirective(name))` for one that is unknown or
   # asks for more than a date.
   format : (Date, Str) -> Result(Str, [UnsupportedDirective(Str)])
@@ -255,7 +255,7 @@ Date : [Date(Int, Nat, Nat)].(
   # Feeds the date to the hasher, and returns the hasher.
   hash_into : (Date, h) -> h where Hasher(h)
 
-  # Formats the date for debugging.
+  # Returns the date as Faun source writes it.
   inspect : Date -> Str
 )
 

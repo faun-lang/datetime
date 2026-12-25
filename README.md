@@ -17,10 +17,10 @@ meeting.format("%A %-d %B, %H:%M")        # Ok("Wednesday 19 June, 15:30")
 ```
 
 The [documentation](https://faun-lang.github.io/datetime/) lists the API, with
-examples. [`examples/meeting.fn`](examples/meeting.fn) shows a time on clocks
-elsewhere, [`examples/paydays.fn`](examples/paydays.fn) does arithmetic on dates
-alone, and [`examples/changes.fn`](examples/changes.fn) reads a zone from the
-system's files.
+examples, and the directives of a pattern.
+[`examples/meeting.fn`](examples/meeting.fn) shows a time on clocks elsewhere,
+[`examples/paydays.fn`](examples/paydays.fn) does arithmetic on dates alone, and
+[`examples/changes.fn`](examples/changes.fn) reads a zone from the system's files.
 
 ## Which to use
 
@@ -49,7 +49,7 @@ since governments change the rules.
   zone.
 - **A time that clocks skip or repeat is a value to match on.**
   `TimeZone.occurrences` returns `Once`, `Twice` or `Skipped` with the moments.
-  `ZonedDateTime.of_datetime` makes the usual choice, that of RFC 5545: the first
+  `ZonedDateTime.of_date_time` makes the usual choice, that of RFC 5545: the first
   of two, and as far past a gap as the time was into it.
 - **Two moments are equal wherever they are.** 15:30 in New York equals 21:30 in
   Paris.
@@ -72,31 +72,6 @@ follow Noda Time's
 [ZoneLocalMapping](https://nodatime.org/3.2.x/api/NodaTime.TimeZones.ZoneLocalMapping.html).
 `tests/check.py` compares the library with Jiff in every zone, at every change of
 its clocks.
-
-## Patterns
-
-`format` and `parse` take the directives of C's `strftime`.
-
-| Directive      | Example           | What it is                                    |
-| -------------- | ----------------- | --------------------------------------------- |
-| `%Y`, `%y`     | `2024`, `24`      | Year, year of the century from 1969 to 2068   |
-| `%m`, `%B`, `%b` | `06`, `June`, `Jun` | Month                                     |
-| `%d`, `%e`     | `09`, ` 9`        | Day of the month                              |
-| `%j`           | `171`             | Day of the year                               |
-| `%A`, `%a`, `%u` | `Wednesday`, `Wed`, `3` | Weekday, numbered from Monday         |
-| `%G`, `%V`     | `2024`, `25`      | ISO 8601 week's year, and week                |
-| `%H`, `%M`, `%S` | `15`, `05`, `07` | Hour, minute, second                         |
-| `%I`, `%p`, `%P` | `03`, `PM`, `pm` | Hour of twelve, and its half of the day      |
-| `%f`, `%3f`, `%.f` | `12`, `120`, `.12` | Decimals of the second: all that it has, as many as the number, and with the point if there are any |
-| `%z`, `%:z`    | `-0400`, `-04:00` | Offset from UTC                               |
-| `%Z`           | `EDT`             | Zone's abbreviation, only for `format`        |
-| `%s`           | `1718825400`      | Unix time in seconds                          |
-| `%F`, `%T`, `%R` | `2024-06-19`, `15:05:07`, `15:05` | `%Y-%m-%d`, `%H:%M:%S`, `%H:%M` |
-| `%%`           | `%`               | Percent sign                                  |
-
-A `-` after the `%` of a number leaves out its zeros, as in `%-d`, and a `_`
-writes spaces for them. When parsing, names can be in any case, and a weekday
-must be the date's own.
 
 ## Beside Rust's Jiff
 

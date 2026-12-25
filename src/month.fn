@@ -94,6 +94,6 @@ Month : [
   # Feeds the month to the hasher, and returns the hasher.
   hash_into : (Month, h) -> h where Hasher(h)
 
-  # Formats the month as Faun source writes it.
+  # Returns the month as Faun source writes it.
   inspect : Month -> Str
 )

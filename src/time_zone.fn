@@ -53,7 +53,9 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # Returns the offset from UTC at the given moment.
   offset_at : (TimeZone, Timestamp) -> Offset
   offset_at(zone, timestamp) -> offset_at_seconds(zone, unix_seconds(timestamp))
-  expect new_york.offset_at(Timestamp.of_unix_seconds(1718825400)).to_text() == "-04:00"
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map(|zone|
+    zone.offset_at(Timestamp.of_unix_seconds(1718825400)).to_text()
+  ) == Ok("-04:00")
 
   # Returns the abbreviation that the zone uses at the given moment, such as
   # `EST` or `EDT`.
@@ -64,14 +66,18 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   abbreviation_at(zone is Fixed(_), _) -> zone.name()
   abbreviation_at(Zone(_, history), timestamp) ->
     tzif_clock_at(history, unix_seconds(timestamp)).abbreviation
-  expect new_york.abbreviation_at(Timestamp.of_unix_seconds(1718825400)) == "EDT"
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map(|zone|
+    zone.abbreviation_at(Timestamp.of_unix_seconds(1718825400))
+  ) == Ok("EDT")
 
   # Returns whether the zone has daylight saving time at the given moment.
   is_daylight_at : (TimeZone, Timestamp) -> Bool
   is_daylight_at(Fixed(_), _) -> False
   is_daylight_at(Zone(_, history), timestamp) ->
     tzif_clock_at(history, unix_seconds(timestamp)).is_daylight
-  expect new_york.is_daylight_at(Timestamp.of_unix_seconds(1718825400))
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map(|zone|
+    zone.is_daylight_at(Timestamp.of_unix_seconds(1718825400))
+  ) == Ok(True)
 
   # Returns the first moment after the given one when the zone's offset, its
   # abbreviation or its daylight saving time changes, or `Error(Missing)`
@@ -80,8 +86,9 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   next_change(Fixed(_), _) -> Error(Missing)
   next_change(Zone(_, history), timestamp) ->
     tzif_next_change(history, unix_seconds(timestamp)).map(Timestamp.of_unix_seconds)
-  expect new_york.next_change(Timestamp.of_unix_seconds(1718825400)).map(.to_rfc3339())
-    == Ok("2024-11-03T06:00:00Z")
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map(|zone|
+    zone.next_change(Timestamp.of_unix_seconds(1718825400))
+  ) == Ok(Ok(Timestamp.of_unix_seconds(1730613600)))
   expect TimeZone.utc.next_change(Timestamp.unix_epoch) == Error(Missing)
 
   # Returns every moment when the zone's clocks show the given date and time.
@@ -92,29 +99,37 @@ TimeZone : [Fixed(Offset), Zone(Str, History)].(
   # before the change, and the moment by the clocks before it, which is after.
   occurrences : (TimeZone, DateTime) ->
     [Once(Timestamp), Twice(Timestamp, Timestamp), Skipped(Timestamp, Timestamp)]
-  occurrences(zone, datetime) -> offsets_at(zone, datetime) is (
-    Once(offset) then Once(moment_at(datetime, offset))
+  occurrences(zone, date_time) -> offsets_at(zone, date_time) is (
+    Once(offset) then Once(moment_at(date_time, offset))
     Twice(before, after) then
-      Twice(moment_at(datetime, before), moment_at(datetime, after))
+      Twice(moment_at(date_time, before), moment_at(date_time, after))
     Skipped(before, after) then
-      Skipped(moment_at(datetime, after), moment_at(datetime, before))
+      Skipped(moment_at(date_time, after), moment_at(date_time, before))
   )
-  expect DateTime.from_iso8601("2024-06-19T15:30").map(|at| new_york.occurrences(at))
-    == Ok(Once(Timestamp.of_unix_seconds(1718825400)))
-  expect DateTime.from_iso8601("2024-11-03T01:30").map(|at| new_york.occurrences(at))
-    == Ok(Twice(
-      Timestamp.of_unix_seconds(1730611800), Timestamp.of_unix_seconds(1730615400)
-    ))
-  expect DateTime.from_iso8601("2024-03-10T02:30").map(|at| new_york.occurrences(at))
-    == Ok(Skipped(
-      Timestamp.of_unix_seconds(1710052200), Timestamp.of_unix_seconds(1710055800)
-    ))
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map2(
+    DateTime.from_iso8601("2024-06-19T15:30"), TimeZone.occurrences
+  ) == Ok(Once(Timestamp.of_unix_seconds(1718825400)))
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map2(
+    DateTime.from_iso8601("2024-11-03T01:30"), TimeZone.occurrences
+  ) == Ok(Twice(
+    Timestamp.of_unix_seconds(1730611800), Timestamp.of_unix_seconds(1730615400)
+  ))
+  expect TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").map2(
+    DateTime.from_iso8601("2024-03-10T02:30"), TimeZone.occurrences
+  ) == Ok(Skipped(
+    Timestamp.of_unix_seconds(1710052200), Timestamp.of_unix_seconds(1710055800)
+  ))
 
   # Returns whether two zones have the same name and the same rules.
   equals : (TimeZone, TimeZone) -> Bool
 
   # Feeds the zone to the hasher, and returns the hasher.
   hash_into : (TimeZone, h) -> h where Hasher(h)
+
+  # Returns the zone's name.
+  inspect : TimeZone -> Str
+  inspect(zone) -> zone.name()
+  expect TimeZone.utc.inspect() == "UTC"
 )
 
 # The offset at a number of seconds since the Unix epoch.
@@ -128,10 +143,10 @@ offset_at_seconds(Zone(_, history), seconds) ->
 offsets_at :
   (TimeZone, DateTime) -> [Once(Offset), Twice(Offset, Offset), Skipped(Offset, Offset)]
 offsets_at(Fixed(offset), _) -> Once(offset)
-offsets_at(zone, datetime) -> (
+offsets_at(zone, date_time) -> (
   # No zone has changed its clocks twice in two days, so the offsets a day
   # either side are the only ones the time can have.
-  seconds = local_nanoseconds(datetime) / 1000000000
+  seconds = local_nanoseconds(date_time) / 1000000000
   before = offset_at_seconds(zone, seconds - 86400)
   after = offset_at_seconds(zone, seconds + 86400)
   if before == after return Once(before)
@@ -146,11 +161,8 @@ offsets_at(zone, datetime) -> (
 unix_seconds : Timestamp -> Int
 unix_seconds(timestamp) -> timestamp.to_unix_nanoseconds() / 1000000000
 
-# The moment when a clock at `offset` shows `datetime`.
+# The moment when a clock at `offset` shows `date_time`.
 moment_at : (DateTime, Offset) -> Timestamp
-moment_at(datetime, offset) -> Timestamp.of_unix_nanoseconds(
-  local_nanoseconds(datetime) - offset.seconds() * 1000000000
+moment_at(date_time, offset) -> Timestamp.of_unix_nanoseconds(
+  local_nanoseconds(date_time) - offset.seconds() * 1000000000
 )
-
-new_york : TimeZone
-new_york = TimeZone.from_posix("EST5EDT,M3.2.0,M11.1.0").ok_or(TimeZone.utc)

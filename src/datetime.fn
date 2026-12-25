@@ -8,6 +8,32 @@
 # - A `Duration`, also from the standard library, is an exact length of time.
 #   A `Period` counts months and days, which vary in length. A `Span` is one
 #   of each.
+#
+# `format` and `parse` take a pattern with the directives of C's `strftime`:
+#
+# - `%Y` and `%y`: the year, `2024`, and the year of the century, `24`, from
+#   1969 to 2068.
+# - `%m`, `%B` and `%b`: the month, `06`, `June` and `Jun`.
+# - `%d` and `%e`: the day of the month, `09`, and with a space for the zero.
+# - `%j`: the day of the year, `171`.
+# - `%A`, `%a` and `%u`: the weekday, `Wednesday`, `Wed` and `3`, from 1 for
+#   Monday.
+# - `%G` and `%V`: the ISO 8601 week's year, `2024`, and the week, `25`.
+# - `%H`, `%M` and `%S`: the hour, the minute and the second, `15`, `05` and
+#   `07`.
+# - `%I`, `%p` and `%P`: the hour of twelve, `03`, and its half of the day,
+#   `PM` and `pm`.
+# - `%f`, `%3f` and `%.f`: the decimals of the second, `12`, three of them,
+#   `120`, or any number from 1 to 9, and those there are after a point, `.12`.
+# - `%z` and `%:z`: the offset from UTC, `-0400` and `-04:00`.
+# - `%Z`: the zone's abbreviation, `EDT`, which `parse` does not take.
+# - `%s`: the Unix time in seconds, `1718825400`.
+# - `%F`, `%T` and `%R`: `%Y-%m-%d`, `%H:%M:%S` and `%H:%M`.
+# - `%%`: a percent sign.
+#
+# A `-` after the `%` of a number leaves out its zeros, as in `%-d`, and a `_`
+# writes spaces for them. `parse` reads names in any case, and rejects a
+# weekday that is not the date's.
 
 import date {Date}
 import date_time {DateTime}

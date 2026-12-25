@@ -13,7 +13,7 @@ import datetime {DateTime, ZonedDateTime, zone_named}
 shown : (Str, List(Str)) -> Result(Str, _)
 shown(time, names) -> (
   zones = names.try_map(zone_named)?
-  meeting = ZonedDateTime.of_datetime(DateTime.from_iso8601(time)?, zones.first()?)
+  meeting = ZonedDateTime.of_date_time(DateTime.from_iso8601(time)?, zones.first()?)
   lines = zones.try_map(|zone|
     meeting
       .with_time_zone(zone)
